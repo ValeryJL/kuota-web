@@ -57,6 +57,8 @@ npm run dev
 npm run lint       # ESLint
 npm run typecheck  # TypeScript (tsc --noEmit)
 npm test           # Tests unitarios con Vitest
+npx playwright install chromium  # Navegador para E2E (una vez)
+npm run test:e2e   # Flujos críticos en modo demo con Playwright
 npm run build      # Build de producción (dist/)
 ```
 
