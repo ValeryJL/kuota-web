@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { es } from '../i18n/es';
 import {
   calculateFullSalarySummary,
@@ -16,7 +17,21 @@ import {
   type FixedExpenseValueRecord,
   type IncomeItemRecord,
   type IndexRateRecord,
+  type PaymentSpaceRecord,
 } from '../lib/kuotaStore';
+
+export type SpaceFilter = 'all' | 'personal' | string;
+
+/** True when an item stored under `spaceId` belongs to the selected space filter. */
+export function matchesSpaceFilter(
+  spaceId: string | null,
+  spaceFilter: SpaceFilter,
+  personalSpaceIds: ReadonlySet<string>,
+): boolean {
+  if (spaceFilter === 'all') return true;
+  if (spaceFilter === 'personal') return spaceId === null || personalSpaceIds.has(spaceId);
+  return spaceId === spaceFilter;
+}
 
 interface AnalyticsViewProps {
   year: number;
@@ -32,6 +47,7 @@ interface AnalyticsViewProps {
   installments: ExpenseInstallmentRecord[];
   fixedValues: FixedExpenseValueRecord[];
   indexRates: IndexRateRecord[];
+  spaces: PaymentSpaceRecord[];
   sharedMonthlyIncomeByMonth?: Record<string, number>;
   sharedBaselineIncome?: number;
 }
@@ -52,19 +68,39 @@ export function AnalyticsView({
   installments,
   fixedValues,
   indexRates,
+  spaces,
   sharedMonthlyIncomeByMonth = {},
   sharedBaselineIncome = 0,
 }: AnalyticsViewProps) {
   const fmt = (v: number) => formatCurrency(v, currency, currencyFormat);
 
+  const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
+  const sharedSpaces = useMemo(() => spaces.filter((s) => s.spaceType !== 'personal'), [spaces]);
+  const personalSpaceIds = useMemo(
+    () => new Set(spaces.filter((s) => s.spaceType === 'personal').map((s) => s.id)),
+    [spaces],
+  );
+  const planSpaceById = useMemo(() => new Map(plans.map((p) => [p.id, p.spaceId])), [plans]);
+  const cardSpaceById = useMemo(() => new Map(cards.map((c) => [c.id, c.spaceId])), [cards]);
+  // Cards and plans carry their own spaceId; installments inherit their plan's
+  // space (falling back to the payment card when the plan is unknown).
+  const filteredCards = cards.filter((c) => matchesSpaceFilter(c.spaceId, spaceFilter, personalSpaceIds));
+  const filteredPlans = plans.filter((p) => matchesSpaceFilter(p.spaceId, spaceFilter, personalSpaceIds));
+  const filteredInstallments = installments.filter((inst) => {
+    const planSpaceId = planSpaceById.get(inst.planId);
+    if (planSpaceId !== undefined) return matchesSpaceFilter(planSpaceId, spaceFilter, personalSpaceIds);
+    const cardSpaceId = inst.paymentMethodId ? cardSpaceById.get(inst.paymentMethodId) : null;
+    return matchesSpaceFilter(cardSpaceId ?? null, spaceFilter, personalSpaceIds);
+  });
+
   // 1. Pie chart: expenses by card for current month
   const sliceMap = new Map<string, { label: string; amount: number; color: string }>();
-  for (const inst of installments) {
+  for (const inst of filteredInstallments) {
     if (inst.year !== year || inst.month !== month) continue;
     const plan = plans.find((p) => p.id === inst.planId);
     if (plan?.kind === 'fixed') continue;
     const amt = inst.amount;
-    const card = cards.find((c) => c.id === inst.paymentMethodId);
+    const card = filteredCards.find((c) => c.id === inst.paymentMethodId);
     const key = card?.id ?? 'fixed';
     const label = card?.name ?? es.payments.groupFixedNoCard;
     const prev = sliceMap.get(key);
@@ -74,7 +110,7 @@ export function AnalyticsView({
       color: card?.colorHex ?? PIE_COLORS[sliceMap.size % PIE_COLORS.length],
     });
   }
-  for (const plan of plans) {
+  for (const plan of filteredPlans) {
     if (!isFixedPlanActiveInMonth(plan, year, month)) continue;
     const amt = resolveFixedAmountForMonth(
       plan,
@@ -83,7 +119,7 @@ export function AnalyticsView({
       year,
       month,
     );
-    const card = cards.find((c) => c.id === plan.paymentMethodId);
+    const card = filteredCards.find((c) => c.id === plan.paymentMethodId);
     const key = card?.id ?? 'fixed';
     const label = card?.name ?? es.payments.groupFixedNoCard;
     const prev = sliceMap.get(key);
@@ -113,11 +149,11 @@ export function AnalyticsView({
     const d = new Date(year, month - 1 + offset, 1);
     const y = d.getFullYear();
     const m = d.getMonth() + 1;
-    const monthInsts = installments.filter((i) => i.year === y && i.month === m);
+    const monthInsts = filteredInstallments.filter((i) => i.year === y && i.month === m);
     let sum = monthInsts.reduce((acc, i) => acc + i.amount, 0);
     if (sum === 0 && offset < 0) {
       // Show fixed baseline for historical comparison when no installments recorded
-      sum = plans
+      sum = filteredPlans
         .filter((p) => isFixedPlanActiveInMonth(p, y, m))
         .reduce(
           (acc, p) =>
@@ -145,7 +181,7 @@ export function AnalyticsView({
 
     // Pending installments scheduled for (y, m)
     let instSum = 0;
-    for (const p of plans) {
+    for (const p of filteredPlans) {
       if (p.kind !== 'installments') continue;
       const startTotal = p.startYear * 12 + p.startMonth;
       const targetTotal = y * 12 + m;
@@ -157,7 +193,7 @@ export function AnalyticsView({
 
     // Fixed expenses (with optional periodic indexation)
     let fixedSum = 0;
-    for (const p of plans) {
+    for (const p of filteredPlans) {
       if (!isFixedPlanActiveInMonth(p, y, m)) continue;
       fixedSum += resolveFixedAmountForMonth(
         p,
@@ -175,7 +211,9 @@ export function AnalyticsView({
         ? calculateFullSalarySummary(wDays.length * dailyHours, hourlyRate, incomeItems, 0).toInvoice
         : 0;
     const mKey = getMonthKey(y, m);
-    const sharedProjectedIncome = sharedMonthlyIncomeByMonth[mKey] ?? sharedBaselineIncome;
+    // Personal excludes shared income: it belongs to the shared spaces.
+    const sharedProjectedIncome =
+      spaceFilter === 'personal' ? 0 : (sharedMonthlyIncomeByMonth[mKey] ?? sharedBaselineIncome);
     const projectedIncome = ownProjectedIncome + sharedProjectedIncome;
 
     return {
@@ -193,6 +231,29 @@ export function AnalyticsView({
       <div>
         <h1 className="text-xl font-semibold text-white">{es.analytics.title}</h1>
         <p className="text-sm text-[#94A3B8]">{es.analytics.subtitle}</p>
+      </div>
+
+      {/* Filtro por espacio */}
+      <div className="flex flex-wrap gap-1.5 self-start rounded-xl border border-white/10 bg-[#171B24] p-1">
+        {[
+          { id: 'all', label: es.analytics.filterAllSpaces },
+          { id: 'personal', label: es.analytics.filterPersonal },
+          ...sharedSpaces.map((s) => ({ id: s.id, label: s.name })),
+        ].map((sp) => {
+          const active = spaceFilter === sp.id;
+          return (
+            <button
+              key={sp.id}
+              type="button"
+              onClick={() => setSpaceFilter(sp.id)}
+              className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                active ? 'bg-indigo-600 text-white' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              {sp.label}
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
