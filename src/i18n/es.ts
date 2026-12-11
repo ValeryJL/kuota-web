@@ -163,6 +163,8 @@ export const es = {
     projectionSubtitle: 'Cuotas pendientes + gastos fijos estimados',
     totalMonth: 'Total del mes',
     noData: 'Todavía no hay datos suficientes para graficar.',
+    filterAllSpaces: 'Todos los espacios',
+    filterPersonal: 'Personal',
   },
   settings: {
     title: 'Configuración',
