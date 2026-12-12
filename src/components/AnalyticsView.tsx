@@ -33,6 +33,22 @@ export function matchesSpaceFilter(
   return spaceId === spaceFilter;
 }
 
+/**
+ * Resolves the effective space for a plan or installment: when a payment card
+ * exists, its current space takes precedence over `planSpaceId` (matching
+ * `PaymentsView`, since reassigning a card only updates `card.spaceId`).
+ */
+export function resolveEffectiveSpaceId(
+  paymentMethodId: string | null,
+  planSpaceId: string | null | undefined,
+  cardSpaceById: ReadonlyMap<string, string | null>,
+): string | null {
+  if (paymentMethodId && cardSpaceById.has(paymentMethodId)) {
+    return cardSpaceById.get(paymentMethodId) ?? null;
+  }
+  return planSpaceId ?? null;
+}
+
 interface AnalyticsViewProps {
   year: number;
   month: number;
@@ -82,16 +98,24 @@ export function AnalyticsView({
   );
   const planSpaceById = useMemo(() => new Map(plans.map((p) => [p.id, p.spaceId])), [plans]);
   const cardSpaceById = useMemo(() => new Map(cards.map((c) => [c.id, c.spaceId])), [cards]);
-  // Cards and plans carry their own spaceId; installments inherit their plan's
-  // space (falling back to the payment card when the plan is unknown).
+  // Cards carry their own spaceId; plans and installments inherit their card's
+  // current space when linked to an existing card (matching PaymentsView),
+  // falling back to the plan's spaceId when there is no card.
   const filteredCards = cards.filter((c) => matchesSpaceFilter(c.spaceId, spaceFilter, personalSpaceIds));
-  const filteredPlans = plans.filter((p) => matchesSpaceFilter(p.spaceId, spaceFilter, personalSpaceIds));
-  const filteredInstallments = installments.filter((inst) => {
-    const planSpaceId = planSpaceById.get(inst.planId);
-    if (planSpaceId !== undefined) return matchesSpaceFilter(planSpaceId, spaceFilter, personalSpaceIds);
-    const cardSpaceId = inst.paymentMethodId ? cardSpaceById.get(inst.paymentMethodId) : null;
-    return matchesSpaceFilter(cardSpaceId ?? null, spaceFilter, personalSpaceIds);
-  });
+  const filteredPlans = plans.filter((p) =>
+    matchesSpaceFilter(
+      resolveEffectiveSpaceId(p.paymentMethodId, p.spaceId, cardSpaceById),
+      spaceFilter,
+      personalSpaceIds,
+    ),
+  );
+  const filteredInstallments = installments.filter((inst) =>
+    matchesSpaceFilter(
+      resolveEffectiveSpaceId(inst.paymentMethodId, planSpaceById.get(inst.planId), cardSpaceById),
+      spaceFilter,
+      personalSpaceIds,
+    ),
+  );
 
   // 1. Pie chart: expenses by card for current month
   const sliceMap = new Map<string, { label: string; amount: number; color: string }>();
@@ -234,7 +258,7 @@ export function AnalyticsView({
       </div>
 
       {/* Filtro por espacio */}
-      <div className="flex flex-wrap gap-1.5 self-start rounded-xl border border-white/10 bg-[#171B24] p-1">
+      <div className="inline-flex w-fit flex-wrap gap-1.5 rounded-xl border border-white/10 bg-[#171B24] p-1">
         {[
           { id: 'all', label: es.analytics.filterAllSpaces },
           { id: 'personal', label: es.analytics.filterPersonal },

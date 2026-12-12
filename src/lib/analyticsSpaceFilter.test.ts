@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesSpaceFilter } from '../components/AnalyticsView';
+import { matchesSpaceFilter, resolveEffectiveSpaceId } from '../components/AnalyticsView';
 
 describe('matchesSpaceFilter', () => {
   const personalIds = new Set(['personal-space']);
@@ -20,5 +20,33 @@ describe('matchesSpaceFilter', () => {
     expect(matchesSpaceFilter('casa', 'casa', personalIds)).toBe(true);
     expect(matchesSpaceFilter(null, 'casa', personalIds)).toBe(false);
     expect(matchesSpaceFilter('other', 'casa', personalIds)).toBe(false);
+  });
+});
+
+describe('resolveEffectiveSpaceId', () => {
+  const personalIds = new Set(['personal-space']);
+
+  it('prioritizes card.spaceId when a card is reassigned to a shared space while plan.spaceId is null', () => {
+    const cardSpaceById = new Map<string, string | null>([['card-1', 'casa']]);
+    const effective = resolveEffectiveSpaceId('card-1', null, cardSpaceById);
+
+    expect(effective).toBe('casa');
+    expect(matchesSpaceFilter(effective, 'casa', personalIds)).toBe(true);
+    expect(matchesSpaceFilter(effective, 'personal', personalIds)).toBe(false);
+  });
+
+  it('prioritizes card.spaceId when a card is moved back to Personal while plan.spaceId still holds old shared space', () => {
+    const cardSpaceById = new Map<string, string | null>([['card-1', null]]);
+    const effective = resolveEffectiveSpaceId('card-1', 'casa', cardSpaceById);
+
+    expect(effective).toBeNull();
+    expect(matchesSpaceFilter(effective, 'personal', personalIds)).toBe(true);
+    expect(matchesSpaceFilter(effective, 'casa', personalIds)).toBe(false);
+  });
+
+  it('falls back to plan.spaceId when there is no card', () => {
+    const cardSpaceById = new Map<string, string | null>();
+    expect(resolveEffectiveSpaceId(null, 'casa', cardSpaceById)).toBe('casa');
+    expect(resolveEffectiveSpaceId(null, null, cardSpaceById)).toBeNull();
   });
 });
