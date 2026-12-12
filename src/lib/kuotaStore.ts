@@ -326,6 +326,9 @@ export function createDemoState(year: number, month: number): KuotaState {
   const demoCardId = 'demo-card-visa';
   const demoPlanId = 'demo-plan-internet';
   const demoPlan2Id = 'demo-plan-notebook';
+  const demoSpaceId = 'demo-space-casa';
+  const demoSharedCardId = 'demo-card-casa';
+  const demoSharedPlanId = 'demo-plan-alquiler';
 
   return {
     ...base,
@@ -335,6 +338,18 @@ export function createDemoState(year: number, month: number): KuotaState {
       salaryEnabled: true,
       payPeriod: 'biweekly',
     },
+    // Shared income from the Casa space, so the Personal filter visibly
+    // excludes it from the projection.
+    sharedSpaceIncome: 200000,
+    spaces: [
+      {
+        id: demoSpaceId,
+        name: 'Casa',
+        spaceType: 'family',
+        ownerId: 'demo',
+        householdId: null,
+      },
+    ],
     cards: [
       {
         id: demoCardId,
@@ -349,6 +364,20 @@ export function createDemoState(year: number, month: number): KuotaState {
         colorHex: '#0F766E',
         network: 'visa',
         spaceId: null,
+      },
+      {
+        id: demoSharedCardId,
+        userId: 'demo',
+        name: 'Mastercard Casa',
+        dueDay: 15,
+        closingDay: 30,
+        closingRuleType: 'fixed_day',
+        closingOrdinal: null,
+        closingWeekday: null,
+        dueOffsetDays: null,
+        colorHex: '#B45309',
+        network: 'mastercard',
+        spaceId: demoSpaceId,
       },
     ],
     plans: [
@@ -381,6 +410,24 @@ export function createDemoState(year: number, month: number): KuotaState {
         kind: 'installments',
         installmentAmount: 120000,
         totalInstallments: 6,
+        startYear: year,
+        startMonth: month,
+        startInstallment: 1,
+        endedAtKey: null,
+        indexType: 'none',
+        indexPeriodMonths: null,
+      },
+      {
+        id: demoSharedPlanId,
+        paymentMethodId: demoSharedCardId,
+        spaceId: demoSpaceId,
+        paymentDateId: null,
+        description: 'Alquiler Casa',
+        category: 'Vivienda',
+        purchaseDate: null,
+        kind: 'fixed',
+        installmentAmount: 150000,
+        totalInstallments: 1,
         startYear: year,
         startMonth: month,
         startInstallment: 1,
