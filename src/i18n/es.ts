@@ -155,6 +155,7 @@ export const es = {
     demoMemberNote: 'En modo demo podés probar la creación de espacios y asignación de tarjetas.',
   },
   analytics: {
+    exportCsv: 'Exportar CSV',
     title: 'Analíticas y proyección',
     subtitle: 'Distribución por tarjeta, histórico de 12 meses y próximos vencimientos',
     pieTitle: 'Gastos por tarjeta este mes',

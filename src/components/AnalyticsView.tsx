@@ -1,4 +1,5 @@
 import { es } from '../i18n/es';
+import { buildAnalyticsCsv } from '../lib/analyticsCsv';
 import {
   calculateFullSalarySummary,
   calculateHoursFromTimes,
@@ -188,11 +189,33 @@ export function AnalyticsView({
     };
   });
 
+  const handleExportCsv = () => {
+    const period = `${year}-${String(month).padStart(2, '0')}`;
+    const csv = buildAnalyticsCsv(slices, projection6, period, currency);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kuota-analiticas-${period}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-white">{es.analytics.title}</h1>
-        <p className="text-sm text-[#94A3B8]">{es.analytics.subtitle}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-white">{es.analytics.title}</h1>
+          <p className="text-sm text-[#94A3B8]">{es.analytics.subtitle}</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        >
+          {es.analytics.exportCsv}
+        </button>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
