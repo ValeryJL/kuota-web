@@ -2097,6 +2097,7 @@ export function AppShell({
               installments={state.installments}
               fixedValues={state.fixedValues}
               indexRates={state.indexRates}
+              spaces={state.spaces}
               sharedMonthlyIncomeByMonth={state.sharedMonthlyIncomeByMonth}
               sharedBaselineIncome={state.sharedSpaceIncome}
             />
