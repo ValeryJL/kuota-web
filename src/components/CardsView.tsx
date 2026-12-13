@@ -337,8 +337,9 @@ export function CardsView({ year, month, isDemo, accent, onCardsChanged }: Cards
         .update({ is_active: false })
         .eq('id', card.id);
       if (archiveErr) {
-        setFormError(getSupabaseErrorMessage(archiveErr));
-        window.alert(`No se pudo eliminar ni archivar la tarjeta: ${archiveErr.message}`);
+        const message = getSupabaseErrorMessage(archiveErr);
+        setFormError(message);
+        window.alert(`No se pudo eliminar ni archivar la tarjeta: ${message}`);
         return;
       }
     }
