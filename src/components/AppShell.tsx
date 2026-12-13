@@ -45,6 +45,7 @@ import {
   type WorkEntryRecord,
 } from '../lib/kuotaStore';
 import { supabase } from '../lib/supabase';
+import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import { ACCENT_THEMES, type AccentId } from '../lib/theme';
 import { AnalyticsView } from './AnalyticsView';
 import { CardsView } from './CardsView';
@@ -201,7 +202,7 @@ export function AppShell({
   stateRef.current = state;
 
   const notifyDbError = (action: string, error: unknown) => {
-    const msg = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error);
+    const msg = getSupabaseErrorMessage(error);
     console.error(`[kuota] ${action}:`, error);
     setSyncError(`Error al guardar (${action}): ${msg}`);
   };

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Lock, Mail, ArrowRight, AlertCircle, User } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import { ACCENT_THEMES, type AccentId } from '../lib/theme';
 import { KuotaLogo } from './KuotaLogo';
 
@@ -75,7 +76,7 @@ export function AuthView({ accentId, onChangeAccent, onDemoLogin }: AuthViewProp
         setInfo('Cuenta creada. Revisá tu correo si requiere confirmación.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
+      setError(getSupabaseErrorMessage(err, 'No se pudo iniciar sesión.'));
     } finally {
       setLoading(false);
     }
@@ -257,7 +258,7 @@ export function AuthView({ accentId, onChangeAccent, onDemoLogin }: AuthViewProp
                 });
                 setLoading(false);
                 if (resetErr) {
-                  setError(resetErr.message);
+                  setError(getSupabaseErrorMessage(resetErr));
                 } else {
                   setInfo('Te enviamos un enlace a tu email para crear o restablecer tu contraseña.');
                 }
@@ -281,7 +282,7 @@ export function AuthView({ accentId, onChangeAccent, onDemoLogin }: AuthViewProp
                   const { error: pkErr } = await supabase.auth.signInWithPasskey();
                   if (pkErr) throw pkErr;
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Passkey.');
+                  setError(getSupabaseErrorMessage(err, 'No se pudo iniciar sesión con Passkey.'));
                 } finally {
                   setLoading(false);
                 }

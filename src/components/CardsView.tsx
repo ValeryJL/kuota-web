@@ -9,6 +9,7 @@ import {
   type ClosingRuleType,
 } from '../lib/calculations';
 import { supabase } from '../lib/supabase';
+import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import type { AccentTheme } from '../lib/theme';
 
 export type CardNetwork = 'visa' | 'mastercard' | 'maestro' | 'amex' | 'mp' | 'carrefour' | 'other';
@@ -300,7 +301,7 @@ export function CardsView({ year, month, isDemo, accent, onCardsChanged }: Cards
     if (editingMethod) {
       const { error } = await supabase.from('payment_methods').update(dbRow).eq('id', editingMethod.id);
       if (error) {
-        setFormError(error.message);
+        setFormError(getSupabaseErrorMessage(error));
         return;
       }
       setMethods((prev) =>
@@ -313,7 +314,7 @@ export function CardsView({ year, month, isDemo, accent, onCardsChanged }: Cards
         .select('id')
         .single();
       if (error || !data) {
-        setFormError(error?.message ?? 'No se pudo guardar.');
+        setFormError(getSupabaseErrorMessage(error, 'No se pudo guardar.'));
         return;
       }
       setMethods((prev) => [...prev, { id: data.id as string, ...payloadFields }]);
@@ -336,7 +337,7 @@ export function CardsView({ year, month, isDemo, accent, onCardsChanged }: Cards
         .update({ is_active: false })
         .eq('id', card.id);
       if (archiveErr) {
-        setFormError(archiveErr.message);
+        setFormError(getSupabaseErrorMessage(archiveErr));
         window.alert(`No se pudo eliminar ni archivar la tarjeta: ${archiveErr.message}`);
         return;
       }

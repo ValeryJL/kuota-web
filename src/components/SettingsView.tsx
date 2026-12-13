@@ -4,6 +4,7 @@ import { es } from '../i18n/es';
 import { isPayDateBetweenClosingAndDue } from '../lib/calculations';
 import type { CardRecord, KuotaState, PaymentDateConfig, UserProfileSettings } from '../lib/kuotaStore';
 import { supabase } from '../lib/supabase';
+import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import { ACCENT_THEMES, type AccentId, type AccentTheme } from '../lib/theme';
 
 interface SettingsViewProps {
@@ -122,7 +123,7 @@ export function SettingsView({
     }
     const { error } = await supabase.functions.invoke('delete-user-account');
     if (error) {
-      setDeleteMsg(error.message);
+      setDeleteMsg(getSupabaseErrorMessage(error));
     } else {
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {

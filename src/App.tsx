@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { AuthView } from './components/AuthView';
 import { AppShell } from './components/AppShell';
 import { supabase } from './lib/supabase';
+import { getSupabaseErrorMessage } from './lib/supabaseError';
 import { ACCENT_THEMES, loadSavedAccent, saveAccent, type AccentId } from './lib/theme';
 
 export default function App() {
@@ -131,7 +132,7 @@ export default function App() {
       });
       setSetupSaving(false);
       if (error) {
-        setSetupError(error.message);
+        setSetupError(getSupabaseErrorMessage(error));
         return;
       }
       setNeedsPasswordSetup(false);
@@ -218,7 +219,7 @@ export default function App() {
         setMfaFactorId(null);
         setMfaCode('');
       } catch (err) {
-        setMfaError(err instanceof Error ? err.message : 'Código 2FA inválido.');
+        setMfaError(getSupabaseErrorMessage(err, 'Código 2FA inválido.'));
       } finally {
         setMfaVerifying(false);
       }

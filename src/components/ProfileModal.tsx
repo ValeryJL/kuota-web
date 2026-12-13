@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } fr
 import { KeyRound, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import { es } from '../i18n/es';
 import { supabase } from '../lib/supabase';
+import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import type { AccentTheme } from '../lib/theme';
 
 interface ProfileModalProps {
@@ -92,7 +93,7 @@ export function ProfileModal({
 
     const { error } = await supabase.auth.updateUser(updates);
     if (error) {
-      setStatusMsg(error.message);
+      setStatusMsg(getSupabaseErrorMessage(error));
     } else {
       setPasswordInput('');
       setStatusMsg('Perfil actualizado correctamente.');
@@ -126,7 +127,7 @@ export function ProfileModal({
     const path = `${uid}/avatar.${ext}`;
     const { error: uploadErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
     if (uploadErr) {
-      setStatusMsg(uploadErr.message);
+      setStatusMsg(getSupabaseErrorMessage(uploadErr));
       return;
     }
 
@@ -148,7 +149,7 @@ export function ProfileModal({
     }
     const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Kuota TOTP' });
     if (error) {
-      setStatusMsg(error.message);
+      setStatusMsg(getSupabaseErrorMessage(error));
       return;
     }
     setTotpFactorId(data.id);
@@ -163,7 +164,7 @@ export function ProfileModal({
       code: totpCode.trim(),
     });
     if (error) {
-      setStatusMsg(error.message);
+      setStatusMsg(getSupabaseErrorMessage(error));
     } else {
       setMfaVerified(true);
       setTotpQr(null);
@@ -178,7 +179,7 @@ export function ProfileModal({
     if (isDemo || !supabase) return;
     const { error } = await supabase.auth.mfa.unenroll({ factorId });
     if (error) {
-      setStatusMsg(error.message);
+      setStatusMsg(getSupabaseErrorMessage(error));
       return;
     }
     setStatusMsg('Factor TOTP eliminado.');
@@ -197,13 +198,13 @@ export function ProfileModal({
     try {
       const { error } = await supabase.auth.registerPasskey();
       if (error) {
-        setStatusMsg(error.message);
+        setStatusMsg(getSupabaseErrorMessage(error));
         return;
       }
       setStatusMsg('Passkey registrada correctamente.');
       await refreshSecurityFactors();
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : es.profile.passkeysHint);
+      setStatusMsg(getSupabaseErrorMessage(err, es.profile.passkeysHint));
     }
   };
 
@@ -211,7 +212,7 @@ export function ProfileModal({
     if (isDemo || !supabase) return;
     const { error } = await supabase.auth.passkey.delete({ passkeyId });
     if (error) {
-      setStatusMsg(error.message);
+      setStatusMsg(getSupabaseErrorMessage(error));
       return;
     }
     setStatusMsg('Passkey eliminada.');

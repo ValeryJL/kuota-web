@@ -27,6 +27,7 @@ export const es = {
     close: 'Cerrar',
     confirm: 'Confirmar',
     loadingData: 'Sincronizando datos...',
+    serverStarting: 'Iniciando servidor, reintentá en unos instantes.',
   },
   nav: {
     dashboard: 'Inicio',
