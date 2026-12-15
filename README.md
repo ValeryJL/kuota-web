@@ -8,66 +8,69 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ValeryJL/kuota-web)
 
-Aplicación web de finanzas personales, control de cuotas, gastos fijos indexados por IPC/ICL, liquidación de sueldo (mensual, quincenal o semanal) y espacios compartidos.
+Web application for personal and household finance tracking, installment management, IPC/ICL-indexed fixed expenses, salary calculation (monthly, biweekly, or weekly), and shared spaces.
 
-🌐 **App en producción:** [https://kuota.valkery.com.ar](https://kuota.valkery.com.ar)
+🌐 **Production App:** [https://kuota.valkery.com.ar](https://kuota.valkery.com.ar)
 
-## Arquitectura del Ecosistema
+## Ecosystem Architecture
 
 ```mermaid
 flowchart LR
   Web["kuota-web (React + Vite)"] -->|HTTPS / TLS| CF["Cloudflare Workers"]
   Web -->|Auth + PostgREST + RLS| SB["kuota-supabase (PostgreSQL + Edge Functions)"]
   Android["kuota-android (Kotlin + Compose)"] -->|Auth + PostgREST + RLS| SB
-  Web -.->|IPC / ICL / Monotributo| AR["APIs Públicas AR"]
+  Web -.->|IPC / ICL / Monotributo| AR["Argentina Public APIs"]
 ```
 
-| Repositorio | Rol | Enlace |
+| Repository | Role | Link |
 |---|---|---|
-| **`kuota-web`** | Frontend React + TypeScript + Vite (Cloudflare Workers) | [ValeryJL/kuota-web](https://github.com/ValeryJL/kuota-web) |
-| **`kuota-supabase`** | Esquema PostgreSQL, RLS, Edge Functions y migraciones | [ValeryJL/kuota-supabase](https://github.com/ValeryJL/kuota-supabase) |
-| **`kuota-android`** | App nativa Android (Kotlin + Jetpack Compose) | [ValeryJL/kuota-android](https://github.com/ValeryJL/kuota-android) |
+| **`kuota-web`** | React + TypeScript + Vite frontend (Cloudflare Workers) | [ValeryJL/kuota-web](https://github.com/ValeryJL/kuota-web) |
+| **`kuota-supabase`** | PostgreSQL schema, RLS policies, Edge Functions, and migrations | [ValeryJL/kuota-supabase](https://github.com/ValeryJL/kuota-supabase) |
+| **`kuota-android`** | Native Android app (Kotlin + Jetpack Compose) | [ValeryJL/kuota-android](https://github.com/ValeryJL/kuota-android) |
 
-## Funcionalidades principales
+## Key Features
 
-- **Dashboard por olas de pago:** Disponible real proyectado considerando fechas de cobro, tarjetas, vencimientos y remanente del mes anterior.
-- **Tarjetas y reglas de cierre:** Soporte para cierre por día fijo o regla ordinal (ej. anteúltimo jueves) con cálculo automático de vencimientos.
-- **Gastos en cuotas y fijos indexados:** Seguimiento mensual con ajuste opcional por IPC/ICL (`api.argentinadatos.com`), overrides de tarjeta por mes y estado de pago.
-- **Módulo de sueldo y horas:** Carga de horas diarias, feriados, adicionales fijos o porcentuales, Monotributo/IIBB, trabajos aparte y liquidación mensual a mes vencido (`payPeriod = monthly`), quincenal o semanal.
-- **Espacios compartidos:** Invitaciones por email con roles (`editor` / `viewer`) y visibilidad de ingresos compartidos.
-- **Privacidad y seguridad (IRAM-ISO/IEC 27001, 27002, 27701 y Ley 25.326):** MFA TOTP (`aal2`), CSP estricta, exportación JSON (portabilidad) y eliminación total de cuenta (derecho al olvido).
+- **Payment-wave dashboard:** Projected real disposable balance factoring in pay dates, cards, due dates, and previous-month carryover.
+- **Cards and closing rules:** Fixed-day or ordinal closing rules (e.g., penultimate Thursday) with automatic due-date calculation.
+- **Installments and indexed fixed expenses:** Monthly tracking with optional IPC/ICL adjustment (`api.argentinadatos.com`), per-month card overrides, and payment status.
+- **Salary and hours module:** Daily hours, holidays, fixed or percentage bonuses, Monotributo/IIBB deductions, side jobs, and monthly-in-arrears (`payPeriod = monthly`), biweekly, or weekly payroll calculation.
+- **Shared spaces:** Email invitations with `editor` / `viewer` roles and shared income visibility.
+- **Privacy and security (IRAM-ISO/IEC 27001, 27002, 27701, and Argentina Law 25.326):** TOTP MFA (`aal2`), strict CSP, JSON data export (portability), and full account deletion (right to erasure).
 
-## Capturas de pantalla
+## Screenshots
 
-| Dashboard (Olas de pago) | Liquidación de Sueldo y Horas | Pagos, Cuotas y Gastos Fijos |
+| Dashboard (Payment Waves) | Salary & Hours Settlement | Payments, Installments & Fixed Expenses |
 |---|---|---|
-| ![Dashboard](./docs/screenshots/dashboard.png) | ![Sueldo](./docs/screenshots/salary.png) | ![Pagos](./docs/screenshots/payments.png) |
+| ![Dashboard](./docs/screenshots/dashboard.png) | ![Salary](./docs/screenshots/salary.png) | ![Payments](./docs/screenshots/payments.png) |
 
-## Desarrollo local
+## Local Development
+
+You can run the app in **Demo Mode** without any environment variables, or optionally create a `.env.local` file with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to connect to your own Supabase instance:
 
 ```bash
 npm install
-cp .env.example .env.local   # Configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY
 npm run dev
 ```
 
-### Scripts disponibles
+On the sign-in screen, click **"Entrar en modo preview (sin Supabase)"** (or **"Probar modo demo (datos de ejemplo)"** when Supabase is configured) to load sample data in memory. End-user UI copy remains in Spanish.
+
+### Available Scripts
 
 ```bash
 npm run lint       # ESLint
 npm run typecheck  # TypeScript (tsc --noEmit)
-npm test           # Tests unitarios con Vitest
-npx playwright install chromium  # Navegador para E2E (una vez)
-npm run test:e2e   # Flujos críticos en modo demo con Playwright
-npm run build      # Build de producción (dist/)
+npm test           # Unit tests with Vitest
+npx playwright install chromium  # E2E browser binary (one-time setup)
+npm run test:e2e   # Critical flows in Demo Mode with Playwright
+npm run build      # Production build (dist/)
 ```
 
-## Despliegue
+## Deployment
 
-Cada `push` a `main` ejecuta lint, typecheck, tests, auditoría de dependencias de producción y despliega automáticamente en Cloudflare Workers (`https://kuota.valkery.com.ar`) mediante [ci-cd-web.yml](.github/workflows/ci-cd-web.yml).
+Every `push` to `main` runs linting, typechecking, unit tests, Playwright E2E tests, production dependency audit, and automatically deploys to Cloudflare Workers (`https://kuota.valkery.com.ar`) via [ci-cd-web.yml](.github/workflows/ci-cd-web.yml). Pull requests targeting `main` or `dev` run the full quality and security suite without deploying to production.
 
-## Contribuir y Seguridad
+## Contributing and Security
 
-- Leé [CONTRIBUTING.md](./CONTRIBUTING.md) para enviar Pull Requests.
-- Reportá vulnerabilidades siguiendo [SECURITY.md](./SECURITY.md).
-- Distribuido bajo licencia [MIT](./LICENSE).
+- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a Pull Request.
+- Report vulnerabilities privately following [SECURITY.md](./SECURITY.md).
+- Distributed under the [MIT](./LICENSE) license.

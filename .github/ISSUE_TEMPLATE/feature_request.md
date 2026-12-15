@@ -1,12 +1,12 @@
 ---
-name: Propuesta de Mejora (Feature)
-about: Sugerí una nueva funcionalidad o mejora para Kuota
+name: Feature Request
+about: Suggest a new feature or improvement for Kuota
 title: "[Feature]: "
 labels: enhancement
 ---
 
-## Qué problema resuelve
-Describí la necesidad o caso de uso.
+## Problem Statement
+Describe the need or use case this feature addresses.
 
-## Solución propuesta
-Explicá cómo te imaginás la funcionalidad.
+## Proposed Solution
+Explain how you envision the feature working.

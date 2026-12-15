@@ -1,19 +1,19 @@
-# Política de Seguridad (`SECURITY.md`)
+# Security Policy (`SECURITY.md`)
 
-El ecosistema **Kuota** (`kuota-web`, `kuota-supabase`, `kuota-android`) aplica controles alineados con **IRAM-ISO/IEC 27001:2022**, **IRAM-ISO/IEC 27002:2022**, **IRAM-ISO/IEC 27701:2019** y la **Ley 25.326** de Protección de Datos Personales (Argentina).
+The **Kuota** ecosystem (`kuota-web`, `kuota-supabase`, `kuota-android`) implements controls aligned with **IRAM-ISO/IEC 27001:2022**, **IRAM-ISO/IEC 27002:2022**, **IRAM-ISO/IEC 27701:2019**, and **Argentina Law 25.326** on Personal Data Protection.
 
-## Reporte responsable de vulnerabilidades
+## Responsible Vulnerability Disclosure
 
-Si encontrás una vulnerabilidad de seguridad (por ejemplo: bypass de RLS, fuga de PII, XSS, problemas de autenticación o integridad):
+If you discover a security vulnerability (for example: RLS bypass, PII leakage, XSS, authentication flaws, or integrity issues):
 
-1. **No** abras un Issue público con detalles explotables.
-2. Reportalo de forma privada a través de **GitHub Security Advisories** (*Security → Advisories → Report a vulnerability*) o contactando al mantenedor del repositorio.
-3. Incluí pasos para reproducir, impacto estimado y archivo/línea afectada.
+1. Do **not** open a public Issue with exploitable details.
+2. Report it privately through **GitHub Security Advisories** (*Security → Advisories → Report a vulnerability*) or by contacting the repository maintainer.
+3. Include reproduction steps, estimated impact, and the affected file(s) or line(s).
 
-## Controles implementados
+## Implemented Controls
 
-- Aislamiento multiusuario mediante Row Level Security (RLS) en PostgreSQL y validación de FKs en `WITH CHECK`.
-- Autenticación MFA (TOTP `aal2`) y confirmación de email.
-- Content Security Policy (CSP), HSTS y headers de seguridad en Cloudflare Workers.
-- Verificación criptográfica **SHA-256** y de certificado de firma en actualizaciones OTA de Android.
-- Portabilidad (exportación JSON) y derecho al olvido (eliminación completa de cuenta, Storage y PII).
+- Multi-tenant isolation via PostgreSQL Row Level Security (RLS) and foreign-key validation in `WITH CHECK` policies.
+- Multi-factor authentication (TOTP `aal2`) and email confirmation.
+- Strict Content Security Policy (CSP), HSTS, and security headers on Cloudflare Workers.
+- Cryptographic **SHA-256** checksum and signing certificate verification for Android OTA updates.
+- Data portability (JSON export) and right to erasure (complete account, Storage, and PII deletion).

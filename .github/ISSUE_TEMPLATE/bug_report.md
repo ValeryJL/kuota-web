@@ -1,18 +1,18 @@
 ---
-name: Reporte de Error (Bug)
-about: Reportá un problema o comportamiento inesperado en Kuota
+name: Bug Report
+about: Report a bug or unexpected behavior in Kuota
 title: "[Bug]: "
 labels: bug
 ---
 
-## Descripción
-Explicá de forma clara qué ocurrió y qué esperabas que ocurra.
+## Description
+Clearly describe what happened and what you expected to happen.
 
-## Pasos para reproducir
-1. Ir a '...'
-2. Hacer click en '...'
-3. Ver el error
+## Steps to Reproduce
+1. Go to '...'
+2. Click on '...'
+3. Observe the error
 
-## Entorno
-- Navegador / Dispositivo:
-- Versión / Commit:
+## Environment
+- Browser / Device:
+- Version / Commit:
