@@ -67,7 +67,7 @@ npm run build      # Production build (dist/)
 
 ## Deployment
 
-Every `push` to `main` runs linting, typechecking, unit tests, Playwright E2E tests, production dependency audit, and automatically deploys to Cloudflare Workers (`https://kuota.valkery.com.ar`) via [ci-cd-web.yml](.github/workflows/ci-cd-web.yml). Pull requests targeting `main` or `dev` run the full quality and security suite without deploying to production.
+Every `push` to `main` runs linting, typechecking, unit tests, Playwright E2E tests, production dependency audit, and automatically deploys to Cloudflare Workers (`https://kuota.valkery.com.ar`) via [ci-cd-web.yml](.github/workflows/ci-cd-web.yml). Pushes to `dev` and pull requests targeting `main` or `dev` run the full quality and security suite without deploying to production.
 
 ## Contributing and Security
 

@@ -34,7 +34,7 @@ VITE_SUPABASE_ANON_KEY=<your-anon-key>
    ```
    You can also run Playwright end-to-end tests in Demo Mode with `npm run test:e2e`.
 3. Write clear commit messages following Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`).
-4. Open a **Pull Request** targeting `dev` (or `main` once validated) describing what the change solves and how it was tested. Both `dev` and `main` run the full CI suite (lint, typecheck, unit tests, Playwright E2E, production audit, and build) without deploying to production; `main` requires an approving review before merge.
+4. Open a **Pull Request** targeting `dev` (or `main` once validated) describing what the change solves and how it was tested. Pushes to `dev` and pull requests targeting `dev` or `main` run the full CI suite (lint, typecheck, unit tests, Playwright E2E, production audit, and build) without deploying to production; `main` requires an approving review before merge.
 
 ## Best Practices
 
