@@ -41,8 +41,8 @@ jobs:
           name: web-dist
           path: dist
 
-  deploy-cloudflare-workers:
-    name: Deploy to Cloudflare Workers
+  deploy-cloudflare-workers-production:
+    name: Deploy to Cloudflare Workers (Production)
     needs: quality-and-security
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -59,3 +59,23 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  deploy-cloudflare-workers-staging:
+    name: Deploy to Cloudflare Workers (Staging / dev)
+    needs: quality-and-security
+    if: github.ref == 'refs/heads/dev' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: dist
+
+      - name: Deploy with Wrangler (dev environment)
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          environment: staging
