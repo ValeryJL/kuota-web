@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { es } from '../i18n/es';
 import { buildAnalyticsCsv } from '../lib/analyticsCsv';
 import {
@@ -71,6 +71,36 @@ interface AnalyticsViewProps {
 
 const PIE_COLORS = ['#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#EF4444'];
 
+type TooltipSource = 'hover' | 'focus' | 'press';
+
+// Separate paths make the visible sectors independent pointer and keyboard targets.
+function donutSector(start: number, end: number): string {
+  if (end - start >= 1) {
+    return 'M 88 0 A 88 88 0 0 1 88 176 A 88 88 0 0 1 88 0 Z M 88 24 A 64 64 0 0 0 88 152 A 64 64 0 0 0 88 24 Z';
+  }
+  const point = (radius: number, turn: number) => {
+    const angle = (turn - 0.25) * 2 * Math.PI;
+    return (88 + radius * Math.cos(angle)) + ' ' + (88 + radius * Math.sin(angle));
+  };
+  const large = end - start > 0.5 ? 1 : 0;
+  return 'M ' + point(88, start) + ' A 88 88 0 ' + large + ' 1 ' + point(88, end)
+    + ' L ' + point(64, end) + ' A 64 64 0 ' + large + ' 0 ' + point(64, start) + ' Z';
+}
+
+function ChartTooltip({ label, detail }: { label?: string; detail?: string }) {
+  return (
+    <div className="min-h-12">
+      {label && (
+        // The chart control already gives assistive technology the same values.
+        <p aria-hidden="true" className="rounded-lg border border-white/10 bg-[#0F1218] px-2.5 py-1.5 text-xs wrap-anywhere">
+          <span className="block font-medium text-white">{label}</span>
+          <span className="block text-[#CBD5E1]">{detail}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AnalyticsView({
   year,
   month,
@@ -92,6 +122,28 @@ export function AnalyticsView({
   const fmt = (v: number) => formatCurrency(v, currency, currencyFormat);
 
   const [spaceFilter, setSpaceFilter] = useState<SpaceFilter>('all');
+  const [tooltip, setTooltip] = useState<Partial<Record<TooltipSource, string>>>({});
+  const activeTooltipId = tooltip.hover ?? tooltip.press ?? tooltip.focus;
+  const showTooltip = (id: string, source: TooltipSource) => {
+    setTooltip((current) => {
+      if (source === 'focus') return { focus: id };
+      if (source === 'press') return { focus: current.focus, press: id };
+      return { ...current, hover: id };
+    });
+  };
+  const blurTooltip = (id: string) => setTooltip((current) => ({
+    ...current,
+    focus: current.focus === id ? undefined : current.focus,
+    press: current.press === id ? undefined : current.press,
+  }));
+  // Hover can preview a different point without erasing the keyboard focus.
+  const leaveChart = () => setTooltip((current) => ({ ...current, hover: undefined }));
+  const dismissTooltip = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && activeTooltipId) {
+      event.preventDefault();
+      setTooltip({});
+    }
+  };
   const sharedSpaces = useMemo(() => spaces.filter((s) => s.spaceType !== 'personal'), [spaces]);
   const personalSpaceIds = useMemo(
     () => new Set(spaces.filter((s) => s.spaceType === 'personal').map((s) => s.id)),
@@ -154,19 +206,23 @@ export function AnalyticsView({
       color: card?.colorHex ?? PIE_COLORS[sliceMap.size % PIE_COLORS.length],
     });
   }
-  const slices = Array.from(sliceMap.values()).filter((s) => s.amount > 0);
-  const totalMonth = slices.reduce((acc, s) => acc + s.amount, 0);
-
-  // Build SVG conic-gradient style for clean donut
-  let accumPct = 0;
-  const gradientStops = slices
-    .map((s) => {
-      const pct = totalMonth > 0 ? (s.amount / totalMonth) * 100 : 0;
-      const start = accumPct;
-      accumPct += pct;
-      return `${s.color} ${start.toFixed(2)}% ${accumPct.toFixed(2)}%`;
-    })
-    .join(', ');
+  const slices = Array.from(sliceMap, ([id, slice]) => ({ id, ...slice })).filter((slice) => slice.amount > 0);
+  const totalMonth = slices.reduce((acc, slice) => acc + slice.amount, 0);
+  const chartKey = getMonthKey(year, month) + ':' + spaceFilter;
+  let sliceStart = 0;
+  const sectors = slices.map((slice, index) => {
+    const share = slice.amount / totalMonth;
+    const start = sliceStart;
+    sliceStart += share;
+    return {
+      ...slice,
+      tooltipId: chartKey + ':pie:' + slice.id,
+      path: donutSector(start, index === slices.length - 1 ? 1 : sliceStart),
+      amountLabel: fmt(slice.amount) + ' · '
+        + (share * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '% ' + es.analytics.shareOfTotal,
+    };
+  });
+  const activeSector = sectors.find((sector) => sector.tooltipId === activeTooltipId);
 
   // 2. Last 12 months comparison (uses actual installments where available, otherwise baseline fixed)
   const history12 = Array.from({ length: 12 }, (_, idx) => {
@@ -193,9 +249,16 @@ export function AnalyticsView({
           0,
         );
     }
-    return { label: `${es.app.monthNames[m - 1].slice(0, 3)}`, sum };
+    const monthName = es.app.monthNames[m - 1];
+    return {
+      tooltipId: chartKey + ':history:' + getMonthKey(y, m),
+      label: monthName.slice(0, 3),
+      monthLabel: monthName + ' ' + y,
+      sum,
+    };
   });
   const maxHist = Math.max(1, ...history12.map((h) => h.sum));
+  const activeMonth = history12.find((entry) => entry.tooltipId === activeTooltipId);
 
   // 3. Projection next 6 months (pending installments + estimated fixed)
   const projection6 = Array.from({ length: 6 }, (_, idx) => {
@@ -292,7 +355,7 @@ export function AnalyticsView({
             <button
               key={sp.id}
               type="button"
-              onClick={() => setSpaceFilter(sp.id)}
+              onClick={() => { setSpaceFilter(sp.id); setTooltip({}); }}
               className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
                 active ? 'bg-indigo-600 text-white' : 'text-[#94A3B8] hover:text-white'
               }`}
@@ -305,24 +368,45 @@ export function AnalyticsView({
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Torta por tarjeta */}
-        <section className="rounded-xl border border-white/10 bg-[#171B24] p-5 space-y-4">
+        <section className="rounded-xl border border-white/10 bg-[#171B24] p-5 space-y-4" onPointerLeave={leaveChart}>
           <h2 className="text-base font-medium text-white">{es.analytics.pieTitle}</h2>
           {slices.length === 0 ? (
             <p className="text-xs text-[#94A3B8]">{es.analytics.noData}</p>
           ) : (
             <div className="flex flex-wrap items-center gap-6">
-              <div
-                className="relative h-44 w-44 rounded-full shrink-0"
-                style={{ background: `conic-gradient(${gradientStops})` }}
-              >
-                <div className="absolute inset-6 flex flex-col items-center justify-center rounded-full bg-[#171B24] text-center">
+              <div className="relative h-44 w-44 shrink-0">
+                <svg viewBox="0 0 176 176" className="h-full w-full overflow-visible" role="group" aria-label={es.analytics.pieTitle}>
+                  {sectors.map((sector) => (
+                    <path
+                      key={sector.id}
+                      d={sector.path}
+                      fill={sector.color}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={sector.label + ': ' + sector.amountLabel}
+                      className="cursor-pointer hover:brightness-110 focus-visible:stroke-white focus-visible:stroke-2 focus-visible:outline-none"
+                      onPointerEnter={(event) => { if (event.pointerType !== 'touch') showTooltip(sector.tooltipId, 'hover'); }}
+                      onFocus={() => showTooltip(sector.tooltipId, 'focus')}
+                      onBlur={() => blurTooltip(sector.tooltipId)}
+                      onClick={() => showTooltip(sector.tooltipId, 'press')}
+                      onKeyDown={(event) => {
+                        dismissTooltip(event);
+                        if (!event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'Enter' || event.key === ' ')) {
+                          event.preventDefault();
+                          showTooltip(sector.tooltipId, 'press');
+                        }
+                      }}
+                    />
+                  ))}
+                </svg>
+                <div className="pointer-events-none absolute inset-6 flex flex-col items-center justify-center rounded-full bg-[#171B24] text-center">
                   <span className="text-[10px] text-[#94A3B8]">{es.analytics.totalMonth}</span>
                   <span className="text-xs font-semibold text-white">{fmt(totalMonth)}</span>
                 </div>
               </div>
-              <div className="flex-1 space-y-2 text-xs">
+              <div className="min-w-0 flex-1 basis-36 space-y-2 text-xs">
                 {slices.map((s) => (
-                  <div key={s.label} className="flex items-center justify-between gap-2">
+                  <div key={s.id} className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color }} />
                       <span className="text-[#E2E8F0]">{s.label}</span>
@@ -335,28 +419,39 @@ export function AnalyticsView({
               </div>
             </div>
           )}
+          {slices.length > 0 && <ChartTooltip label={activeSector?.label} detail={activeSector?.amountLabel} />}
         </section>
 
         {/* Últimos 12 meses */}
-        <section className="rounded-xl border border-white/10 bg-[#171B24] p-5 space-y-4">
+        <section className="rounded-xl border border-white/10 bg-[#171B24] p-5 space-y-4" onPointerLeave={leaveChart}>
           <h2 className="text-base font-medium text-white">{es.analytics.historyTitle}</h2>
-          <div className="flex h-44 items-end gap-2 pt-4">
-            {history12.map((h, i) => {
+          <div className="flex h-44 gap-1 pt-4 sm:gap-2">
+            {history12.map((h) => {
               const heightPct = Math.max(6, (h.sum / maxHist) * 100);
               return (
-                <div key={`${h.label}-${i}`} className="flex flex-1 flex-col items-center gap-1.5">
-                  <div className="flex w-full flex-1 items-end">
-                    <div
-                      className="w-full rounded-t bg-indigo-500/80 transition-all hover:bg-indigo-400"
-                      style={{ height: `${heightPct}%` }}
-                      title={`${h.label}: ${fmt(h.sum)}`}
+                <button
+                  key={h.tooltipId}
+                  type="button"
+                  aria-label={h.monthLabel + ': ' + fmt(h.sum)}
+                  className="group flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-indigo-300"
+                  onPointerEnter={(event) => { if (event.pointerType !== 'touch') showTooltip(h.tooltipId, 'hover'); }}
+                  onFocus={() => showTooltip(h.tooltipId, 'focus')}
+                  onBlur={() => blurTooltip(h.tooltipId)}
+                  onClick={() => showTooltip(h.tooltipId, 'press')}
+                  onKeyDown={dismissTooltip}
+                >
+                  <span className="flex w-full flex-1 items-end">
+                    <span
+                      className="w-full rounded-t bg-indigo-500/80 transition-colors group-hover:bg-indigo-400 group-focus-visible:bg-indigo-400"
+                      style={{ height: heightPct + '%' }}
                     />
-                  </div>
+                  </span>
                   <span className="text-[10px] text-[#94A3B8]">{h.label}</span>
-                </div>
+                </button>
               );
             })}
           </div>
+          <ChartTooltip label={activeMonth?.monthLabel} detail={activeMonth && fmt(activeMonth.sum)} />
         </section>
       </div>
 

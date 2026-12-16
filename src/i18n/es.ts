@@ -164,6 +164,7 @@ export const es = {
     projectionTitle: 'Proyección próximos 6 meses',
     projectionSubtitle: 'Cuotas pendientes + gastos fijos estimados',
     totalMonth: 'Total del mes',
+    shareOfTotal: 'del total',
     noData: 'Todavía no hay datos suficientes para graficar.',
     filterAllSpaces: 'Todos los espacios',
     filterPersonal: 'Personal',
