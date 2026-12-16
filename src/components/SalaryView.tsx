@@ -552,7 +552,7 @@ export function SalaryView({
                     <div className="flex items-baseline justify-between gap-1">
                       <span className="text-xs font-bold text-emerald-400">{entry.hours}h</span>
                       <span className="truncate text-[9px] text-[#94A3B8]">
-                        {isHoliday ? 'Feriado' : `${entry.inTime.slice(0, 2)}–${entry.outTime.slice(0, 2)}`}
+                        {isHoliday ? 'Feriado' : `${entry.inTime?.slice(0, 2) ?? '--'}–${entry.outTime?.slice(0, 2) ?? '--'}`}
                       </span>
                     </div>
                   ) : isHoliday ? (
