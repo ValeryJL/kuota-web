@@ -176,6 +176,8 @@ export function SalaryView({
   const [selectedMonoCat, setSelectedMonoCat] = useState('B');
   const [selectedIibbProv, setSelectedIibbProv] = useState<IibbProvinceId>('arba_servicios');
   const [monoLoading, setMonoLoading] = useState(false);
+  // Quincena bajo el mouse para resaltar/sombrear días del calendario
+  const [hoveredPeriod, setHoveredPeriod] = useState<number | null>(null);
 
   // Trabajos aparte compact row form
   const [sjDesc, setSjDesc] = useState('');
@@ -506,6 +508,14 @@ export function SalaryView({
               const pIdx = getPeriodIndexForDay(day, payPeriod);
               const isSelected = selectedDay === day;
 
+              // Resaltar/sombrear días según la quincena bajo el mouse
+              const periodClass =
+                hoveredPeriod === null
+                  ? ''
+                  : hoveredPeriod === pIdx
+                    ? 'border-amber-400 bg-[#16213E]'
+                    : 'opacity-50 border-white/5';
+
               return (
                 <div
                   key={day}
@@ -520,7 +530,7 @@ export function SalaryView({
                           : isWeekend
                             ? 'border-white/5 bg-[#0F1218]/40 opacity-60'
                             : 'border-white/10 bg-[#0F1218]/80 hover:border-white/25'
-                  }`}
+                  } ${periodClass}`}
                 >
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-semibold ${isHoliday ? 'text-rose-300' : 'text-white'}`}>
@@ -632,7 +642,15 @@ export function SalaryView({
           {periodRows.map((row) => (
             <div
               key={row.pIdx}
-              className="rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-2"
+              className={`rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-2 transition ${
+                hoveredPeriod !== null && hoveredPeriod === row.pIdx
+                  ? 'border-amber-400 bg-[#16213E]'
+                  : hoveredPeriod !== null
+                    ? 'opacity-50 border-white/5'
+                    : ''
+              }`}
+              onMouseEnter={() => setHoveredPeriod(row.pIdx)}
+              onMouseLeave={() => setHoveredPeriod(null)}
             >
               <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                 <h2 className="text-xs font-semibold text-white">{row.label}</h2>
