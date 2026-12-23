@@ -67,7 +67,9 @@ interface SalaryViewProps {
   onInvoicePeriod: (periodIndex: number, finalAmount: number) => Promise<void>;
   onAddIncomeItem: (item: Omit<IncomeItemRecord, 'id'>) => void;
   onDeleteIncomeItem: (id: string) => void;
-  onAddSideJobEntry: (entry: Omit<SideJobEntryRecord, 'id'>) => void;
+  onAddSideJobEntry: (
+    entry: Omit<SideJobEntryRecord, 'id' | 'sideJobId'> & { sideJobId?: string },
+  ) => void;
   onToggleSideJobCollected: (id: string) => void;
   onDeleteSideJobEntry: (id: string) => void;
   onNavigateMonth: (year: number, month: number) => void;
@@ -394,7 +396,6 @@ export function SalaryView({
     if (!sjDesc.trim() || !Number.isFinite(rateOrAmt) || rateOrAmt <= 0) return;
     const totalAmt = sjRateType === 'hourly' ? hrs * rateOrAmt : rateOrAmt;
     onAddSideJobEntry({
-      sideJobId: 'custom',
       description: sjDesc.trim(),
       rateType: sjRateType,
       hours: hrs,
