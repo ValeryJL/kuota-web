@@ -514,10 +514,10 @@ export function SalaryView({
       </div>
 
       {/* Cuerpo principal: Calendario (izq) + Quincenas y Trabajos aparte en fila (der) */}
-      <div className="grid gap-4 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
         {/* Calendario compacto */}
-        <section className="lg:col-span-7 rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-2">
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#94A3B8]">
+        <section className="min-w-0 lg:col-span-7 rounded-xl border border-white/10 bg-[#171B24] p-2.5 sm:p-3 space-y-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px] font-medium text-[#94A3B8]">
             {WEEKDAYS_MON_FIRST.map((w) => (
               <div key={w} className="py-0.5">
                 {w}
@@ -525,9 +525,9 @@ export function SalaryView({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
             {Array.from({ length: firstDowMonFirst }).map((_, i) => (
-              <div key={`empty-${i}`} className="h-[70px] rounded-lg bg-[#0F1218]/40" />
+              <div key={`empty-${i}`} className="h-[60px] sm:h-[70px] rounded-lg bg-[#0F1218]/40" />
             ))}
 
             {Array.from({ length: daysInMonth }, (_, i) => {
@@ -551,7 +551,7 @@ export function SalaryView({
                 <div
                   key={day}
                   onClick={() => openDayEditor(day)}
-                  className={`group relative flex h-[70px] cursor-pointer flex-col justify-between rounded-lg border p-1.5 transition ${
+                  className={`group relative flex h-[60px] sm:h-[70px] min-w-0 overflow-hidden cursor-pointer flex-col justify-between rounded-lg border p-1 sm:p-1.5 transition ${
                     isSelected
                       ? 'border-white bg-white/10'
                       : isHoliday
@@ -563,12 +563,12 @@ export function SalaryView({
                             : 'border-white/10 bg-[#0F1218]/80 hover:border-white/25'
                   } ${periodClass}`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-0.5">
                     <span className={`text-xs font-semibold ${isHoliday ? 'text-rose-300' : 'text-white'}`}>
                       {day}
                     </span>
                     <div className="flex items-center gap-0.5">
-                      <span className="rounded bg-white/5 px-1 text-[9px] text-[#64748B]">
+                      <span className="hidden sm:inline rounded bg-white/5 px-1 text-[9px] text-[#64748B]">
                         {payPeriod === 'biweekly' ? `Q${pIdx}` : payPeriod === 'weekly' ? `S${pIdx}` : 'M'}
                       </span>
                       <button
@@ -590,14 +590,14 @@ export function SalaryView({
                   </div>
 
                   {entry ? (
-                    <div className="flex items-baseline justify-between gap-1">
-                      <span className="text-xs font-bold text-emerald-400">{entry.hours}h</span>
-                      <span className="truncate text-[9px] text-[#94A3B8]">
+                    <div className="flex items-baseline justify-between gap-1 min-w-0">
+                      <span className="text-[11px] sm:text-xs font-bold text-emerald-400">{entry.hours}h</span>
+                      <span className="hidden sm:inline truncate text-[9px] text-[#94A3B8]">
                         {isHoliday ? 'Feriado' : `${entry.inTime?.slice(0, 2) ?? '--'}–${entry.outTime?.slice(0, 2) ?? '--'}`}
                       </span>
                     </div>
                   ) : isHoliday ? (
-                    <span className="text-[10px] font-medium text-rose-300">Feriado</span>
+                    <span className="truncate text-[9px] sm:text-[10px] font-medium text-rose-300">Feriado</span>
                   ) : (
                     <span className="text-[10px] text-[#475569]">—</span>
                   )}
@@ -629,7 +629,7 @@ export function SalaryView({
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <input
                   type="time"
                   value={dayIn}
@@ -637,7 +637,7 @@ export function SalaryView({
                     setDayIn(e.target.value);
                     setDayHours(String(calculateHoursFromTimes(e.target.value, dayOut)));
                   }}
-                  className="rounded border border-white/10 bg-[#171B24] px-2 py-1 text-xs text-white"
+                  className="h-8 rounded border border-white/10 bg-[#171B24] px-2 text-xs text-white [color-scheme:dark]"
                 />
                 <input
                   type="time"
@@ -646,19 +646,19 @@ export function SalaryView({
                     setDayOut(e.target.value);
                     setDayHours(String(calculateHoursFromTimes(dayIn, e.target.value)));
                   }}
-                  className="rounded border border-white/10 bg-[#171B24] px-2 py-1 text-xs text-white"
+                  className="h-8 rounded border border-white/10 bg-[#171B24] px-2 text-xs text-white [color-scheme:dark]"
                 />
                 <input
                   type="number"
                   step="0.5"
                   value={dayHours}
                   onChange={(e) => setDayHours(e.target.value)}
-                  className="rounded border border-white/10 bg-[#171B24] px-2 py-1 text-xs text-white"
+                  className="h-8 rounded border border-white/10 bg-[#171B24] px-2 text-xs text-white"
                 />
                 <button
                   type="button"
                   onClick={saveDayEntry}
-                  className="rounded px-2 py-1 text-xs font-medium text-white"
+                  className="h-8 rounded px-2 text-xs font-medium text-white"
                   style={{ backgroundColor: accent.hex }}
                 >
                   {es.app.save}
@@ -669,7 +669,7 @@ export function SalaryView({
         </section>
 
         {/* Columna derecha compacta: Facturaciones + Trabajos aparte en fila */}
-        <aside className="lg:col-span-5 space-y-2.5">
+        <aside className="min-w-0 lg:col-span-5 space-y-3">
           {periodRows.map((row) => (
             <div
               key={row.pIdx}
@@ -852,19 +852,19 @@ export function SalaryView({
                   </button>
                 )}
 
-                <div className="border-t border-white/10 pt-1.5 flex items-center justify-between text-xs font-semibold text-white">
+                <div className="border-t border-white/10 pt-2 flex items-center justify-between gap-2 text-xs font-semibold text-white">
                   <span>Total a facturar</span>
-                  <span className="font-mono">{fmt(row.totalToInvoice)}</span>
+                  <span className="shrink-0 font-mono tabular-nums">{fmt(row.totalToInvoice)}</span>
                 </div>
 
                 {(row.extrasTotal > 0 || row.extrasForeign.length > 0) && (
-                  <div className="mt-1.5 rounded-lg border border-white/10 bg-[#0F1218] px-2 py-1.5 space-y-1">
+                  <div className="mt-2 rounded-lg border border-white/10 bg-[#0F1218] px-2.5 py-2 space-y-1.5">
                     {row.extrasTotal > 0 && (
                       <>
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="text-[#CBD5E1]">
-                            {es.salary.periodExtrasLabel}
-                            <span className="ml-1 text-[10px] text-[#94A3B8]">
+                        <div className="flex items-start justify-between gap-2 text-[11px]">
+                          <div className="min-w-0 leading-snug">
+                            <span className="text-[#CBD5E1]">{es.salary.periodExtrasLabel}</span>
+                            <span className="ml-1.5 text-[10px] text-[#94A3B8]">
                               (
                               {row.extrasCollected > 0 && row.extrasPending > 0
                                 ? `Cob. ${fmt(row.extrasCollected)} · Pend. ${fmt(row.extrasPending)}`
@@ -873,9 +873,9 @@ export function SalaryView({
                                   : 'Pendiente'}
                               )
                             </span>
-                          </span>
+                          </div>
                           <span
-                            className={`font-mono font-medium ${
+                            className={`shrink-0 font-mono tabular-nums font-medium ${
                               row.extrasPending > 0 && row.extrasCollected === 0
                                 ? 'text-amber-300'
                                 : 'text-emerald-300'
@@ -884,13 +884,15 @@ export function SalaryView({
                             +{fmt(row.extrasTotal)}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1 text-[11px] font-semibold text-emerald-300">
+                        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1.5 text-[11px] font-semibold text-emerald-300">
                           <span>
                             {payPeriod === 'biweekly'
                               ? es.salary.periodTotalWithExtras
                               : es.salary.periodTotalWithExtrasGeneric}
                           </span>
-                          <span className="font-mono">{fmt(row.totalWithExtras)}</span>
+                          <span className="shrink-0 font-mono tabular-nums">
+                            {fmt(row.totalWithExtras)}
+                          </span>
                         </div>
                       </>
                     )}
@@ -899,10 +901,10 @@ export function SalaryView({
                         key={fx.currency}
                         className="flex items-center justify-between gap-2 text-[10px] text-sky-300"
                       >
-                        <span>
+                        <span className="min-w-0 truncate">
                           {es.salary.periodExtrasLabel} {fx.currency}
                         </span>
-                        <span className="font-mono">
+                        <span className="shrink-0 font-mono tabular-nums">
                           {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
                           {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
                           {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
@@ -950,24 +952,26 @@ export function SalaryView({
           {/* Resumen mensual */}
           <section
             aria-label={es.salary.monthSummaryTitle}
-            className="rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-1.5 text-xs"
+            className="rounded-xl border border-white/10 bg-[#171B24] p-3.5 space-y-2 text-xs"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
               <h2 className="text-xs font-semibold text-white">{es.salary.monthSummaryTitle}</h2>
-              <span className="text-[10px] text-[#94A3B8]">{monthTotalHours} hs</span>
+              <span className="text-[11px] text-[#94A3B8] tabular-nums">{monthTotalHours} hs</span>
             </div>
 
-            <div className="flex items-center justify-between text-[#E2E8F0]">
+            <div className="flex items-center justify-between gap-2 text-[#E2E8F0]">
               <span>{es.salary.monthSummaryToInvoice}</span>
-              <span className="font-mono font-semibold text-white">{fmt(monthTotalToInvoice)}</span>
+              <span className="shrink-0 font-mono tabular-nums font-semibold text-white">
+                {fmt(monthTotalToInvoice)}
+              </span>
             </div>
 
             {monthExtrasTotal > 0 && (
               <>
-                <div className="flex items-center justify-between gap-2 text-[#CBD5E1]">
-                  <span>
-                    {es.salary.summarySideJobs}
-                    <span className="ml-1 text-[10px] text-[#94A3B8]">
+                <div className="flex items-start justify-between gap-2 text-[#CBD5E1]">
+                  <div className="min-w-0 leading-snug">
+                    <span>{es.salary.summarySideJobs}</span>
+                    <span className="ml-1.5 text-[10px] text-[#94A3B8]">
                       (
                       {monthExtrasCollected > 0 && monthExtrasPending > 0
                         ? `Cob. ${fmt(monthExtrasCollected)} · Pend. ${fmt(monthExtrasPending)}`
@@ -976,9 +980,9 @@ export function SalaryView({
                           : 'Pendiente'}
                       )
                     </span>
-                  </span>
+                  </div>
                   <span
-                    className={`font-mono font-medium ${
+                    className={`shrink-0 font-mono tabular-nums font-medium ${
                       monthExtrasPending > 0 && monthExtrasCollected === 0
                         ? 'text-amber-300'
                         : 'text-emerald-300'
@@ -988,9 +992,11 @@ export function SalaryView({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-white/10 pt-1.5 font-semibold text-emerald-300">
+                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 font-semibold text-emerald-300">
                   <span>{es.salary.monthSummaryTotalWithExtras}</span>
-                  <span className="font-mono">{fmt(monthTotalWithExtras)}</span>
+                  <span className="shrink-0 font-mono tabular-nums">
+                    {fmt(monthTotalWithExtras)}
+                  </span>
                 </div>
               </>
             )}
@@ -1000,7 +1006,7 @@ export function SalaryView({
                 {monthExtrasForeign.map((fx) => (
                   <span
                     key={fx.currency}
-                    className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-200"
+                    className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums"
                   >
                     {fx.currency}: {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
                     {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
@@ -1071,14 +1077,14 @@ export function SalaryView({
                     type="time"
                     value={defaultStartTime}
                     onChange={(e) => onChangeDefaultTimes(e.target.value, defaultEndTime)}
-                    className="flex-1 rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2 text-sm text-white"
+                    className="flex-1 rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2 text-sm text-white [color-scheme:dark]"
                   />
                   <span className="text-xs text-[#64748B]">a</span>
                   <input
                     type="time"
                     value={defaultEndTime}
                     onChange={(e) => onChangeDefaultTimes(defaultStartTime, e.target.value)}
-                    className="flex-1 rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2 text-sm text-white"
+                    className="flex-1 rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2 text-sm text-white [color-scheme:dark]"
                   />
                 </div>
               </div>
