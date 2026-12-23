@@ -1,3 +1,4 @@
+import { getPeriodIndexForDay, type PayPeriodType } from './calculations';
 import type { SideJobEntryRecord, SideJobPayFrequency, SideJobRecord } from './kuotaStore';
 
 export type NewSideJobEntryInput = Omit<
@@ -143,6 +144,15 @@ export function getEffectiveSideJobPayDate(
 }
 
 /**
+ * Returns the effective work date for a side-job entry (`entryDate` falling back to `expectedPayDate`).
+ */
+export function getEffectiveSideJobWorkDate(
+  entry: Pick<SideJobEntryRecord, 'entryDate' | 'expectedPayDate'>,
+): string {
+  return entry.entryDate || entry.expectedPayDate || '';
+}
+
+/**
  * Returns true if the side-job entry's effective pay date (`expectedPayDate || entryDate`)
  * falls in the target `YYYY-MM` month.
  */
@@ -153,6 +163,53 @@ export function isSideJobEntryInPayMonth(
   const ref = getEffectiveSideJobPayDate(entry).slice(0, 7);
   if (!ref) return false;
   return ref === targetMonthKey;
+}
+
+/**
+ * Returns true if the side-job entry's work date (`entryDate || expectedPayDate`)
+ * falls in the target `YYYY-MM` month. Used in `/sueldo` so late-month entries paid on the
+ * 1st of the following month remain grouped under the month they were worked.
+ */
+export function isSideJobEntryInWorkMonth(
+  entry: Pick<SideJobEntryRecord, 'entryDate' | 'expectedPayDate'>,
+  targetMonthKey: string,
+): boolean {
+  const ref = getEffectiveSideJobWorkDate(entry).slice(0, 7);
+  if (!ref) return false;
+  return ref === targetMonthKey;
+}
+
+/**
+ * Maps a side-job entry to its 1-based salary period index within its work month:
+ * - `monthly`: always 1.
+ * - `weekly`: `getPeriodIndexForDay(workDay, 'weekly')`.
+ * - `biweekly`: if `expectedPayDate` falls in the same month as `entryDate` with day <= 15
+ *   (e.g. paid on the 1st of that month), maps to Period 1 (1ª Quincena); otherwise falls back
+ *   to `getPeriodIndexForDay(workDay, 'biweekly')` (1..15 -> 1, 16..end -> 2).
+ */
+export function getSideJobSalaryPeriodIndex(
+  entry: Pick<SideJobEntryRecord, 'entryDate' | 'expectedPayDate'>,
+  payPeriod: PayPeriodType,
+): number {
+  if (payPeriod === 'monthly') return 1;
+  const workParsed = parseIsoDate(getEffectiveSideJobWorkDate(entry));
+  if (!workParsed) return 1;
+
+  if (payPeriod === 'weekly') {
+    return getPeriodIndexForDay(workParsed.day, 'weekly');
+  }
+
+  const payParsed = entry.expectedPayDate ? parseIsoDate(entry.expectedPayDate) : null;
+  if (
+    payParsed &&
+    payParsed.year === workParsed.year &&
+    payParsed.month === workParsed.month &&
+    payParsed.day <= 15
+  ) {
+    return 1;
+  }
+
+  return getPeriodIndexForDay(workParsed.day, 'biweekly');
 }
 
 /**
@@ -184,6 +241,10 @@ export interface SideJobsMonthSummary {
   foreignCurrencies: Array<{ currency: string } & CurrencySideJobTotals>;
 }
 
+export interface SideJobsWorkMonthSummary extends SideJobsMonthSummary {
+  byPeriod: Record<number, SideJobsMonthSummary>;
+}
+
 function createEmptyCurrencyTotals(): CurrencySideJobTotals {
   return {
     collected: 0,
@@ -196,19 +257,13 @@ function createEmptyCurrencyTotals(): CurrencySideJobTotals {
   };
 }
 
-/**
- * Aggregates side-job entries for a given `YYYY-MM` pay month by currency, collected state,
- * and payment wave (Wave 1: day <= 15, Wave 2: day > 15).
- */
-export function summarizeSideJobsForMonth(
+function aggregateSideJobEntries(
   entries: readonly SideJobEntryRecord[],
-  targetMonthKey: string,
   profileCurrency: string,
 ): SideJobsMonthSummary {
   const byCurrency: Record<string, CurrencySideJobTotals> = {};
 
   for (const entry of entries) {
-    if (!isSideJobEntryInPayMonth(entry, targetMonthKey)) continue;
     const cur = entry.currency || profileCurrency || 'ARS';
     const bucket = byCurrency[cur] ?? createEmptyCurrencyTotals();
     const wave = getSideJobWave(entry);
@@ -241,6 +296,54 @@ export function summarizeSideJobsForMonth(
     profileCurrency: profileTotals,
     byCurrency,
     foreignCurrencies,
+  };
+}
+
+/**
+ * Aggregates side-job entries for a given `YYYY-MM` pay month by currency, collected state,
+ * and payment wave (Wave 1: day <= 15, Wave 2: day > 15).
+ */
+export function summarizeSideJobsForMonth(
+  entries: readonly SideJobEntryRecord[],
+  targetMonthKey: string,
+  profileCurrency: string,
+): SideJobsMonthSummary {
+  const matching = entries.filter((entry) => isSideJobEntryInPayMonth(entry, targetMonthKey));
+  return aggregateSideJobEntries(matching, profileCurrency);
+}
+
+/**
+ * Aggregates side-job entries for a given `YYYY-MM` work month (`entryDate`, fallback
+ * `expectedPayDate`) by currency, collected state, payment wave, and salary period.
+ */
+export function summarizeSideJobsForWorkMonth(
+  entries: readonly SideJobEntryRecord[],
+  targetMonthKey: string,
+  profileCurrency: string,
+  payPeriod: PayPeriodType = 'biweekly',
+): SideJobsWorkMonthSummary {
+  const matching = entries.filter((entry) => isSideJobEntryInWorkMonth(entry, targetMonthKey));
+  const overall = aggregateSideJobEntries(matching, profileCurrency);
+
+  const groupedByPeriod = new Map<number, SideJobEntryRecord[]>();
+  for (const entry of matching) {
+    const pIdx = getSideJobSalaryPeriodIndex(entry, payPeriod);
+    const list = groupedByPeriod.get(pIdx);
+    if (list) {
+      list.push(entry);
+    } else {
+      groupedByPeriod.set(pIdx, [entry]);
+    }
+  }
+
+  const byPeriod: Record<number, SideJobsMonthSummary> = {};
+  for (const [pIdx, periodEntries] of groupedByPeriod.entries()) {
+    byPeriod[pIdx] = aggregateSideJobEntries(periodEntries, profileCurrency);
+  }
+
+  return {
+    ...overall,
+    byPeriod,
   };
 }
 

@@ -33,7 +33,10 @@ import {
   type SideJobRecord,
   type WorkEntryRecord,
 } from '../lib/kuotaStore';
-import type { NewSideJobEntryInput } from '../lib/sideJobs';
+import {
+  summarizeSideJobsForWorkMonth,
+  type NewSideJobEntryInput,
+} from '../lib/sideJobs';
 import type { AccentTheme } from '../lib/theme';
 import { SideJobsSection } from './SideJobsSection';
 
@@ -209,6 +212,11 @@ export function SalaryView({
     [incomeItems, year, month],
   );
 
+  const workMonthSideJobs = useMemo(
+    () => summarizeSideJobsForWorkMonth(sideJobEntries, viewingKey, currency, payPeriod),
+    [sideJobEntries, viewingKey, currency, payPeriod],
+  );
+
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDowMonFirst = (new Date(year, month - 1, 1).getDay() + 6) % 7;
   const periodCount = payPeriod === 'monthly' ? 1 : payPeriod === 'biweekly' ? 2 : Math.ceil(daysInMonth / 7);
@@ -239,6 +247,12 @@ export function SalaryView({
         0,
       );
       const totalToInvoice = basePay + itemsTotal;
+      const periodExtras = workMonthSideJobs.byPeriod[pIdx];
+      const extrasCollected = periodExtras?.profileCurrency.collected ?? 0;
+      const extrasPending = periodExtras?.profileCurrency.pending ?? 0;
+      const extrasTotal = periodExtras?.profileCurrency.total ?? 0;
+      const extrasForeign = periodExtras?.foreignCurrencies ?? [];
+      const totalWithExtras = totalToInvoice + extrasTotal;
       const label =
         payPeriod === 'monthly'
           ? 'Mes completo'
@@ -258,6 +272,11 @@ export function SalaryView({
         items,
         itemsTotal,
         totalToInvoice,
+        extrasCollected,
+        extrasPending,
+        extrasTotal,
+        extrasForeign,
+        totalWithExtras,
       };
     });
   }, [
@@ -269,7 +288,16 @@ export function SalaryView({
     activeEntries,
     payPeriod,
     activeMonthIncomeItems,
+    workMonthSideJobs,
   ]);
+
+  const monthTotalHours = periodRows.reduce((acc, r) => acc + r.hours, 0);
+  const monthTotalToInvoice = periodRows.reduce((acc, r) => acc + r.totalToInvoice, 0);
+  const monthExtrasCollected = workMonthSideJobs.profileCurrency.collected;
+  const monthExtrasPending = workMonthSideJobs.profileCurrency.pending;
+  const monthExtrasTotal = workMonthSideJobs.profileCurrency.total;
+  const monthExtrasForeign = workMonthSideJobs.foreignCurrencies;
+  const monthTotalWithExtras = monthTotalToInvoice + monthExtrasTotal;
 
   const openDayEditor = (day: number) => {
     const existing = activeEntries.find((e) => e.day === day);
@@ -400,6 +428,7 @@ export function SalaryView({
       accent={accent}
       currency={currency}
       currencyFormat={currencyFormat}
+      payPeriod={payPeriod}
       sideJobs={sideJobs}
       sideJobEntries={sideJobEntries}
       onCreateSideJob={onCreateSideJob}
@@ -827,6 +856,61 @@ export function SalaryView({
                   <span>Total a facturar</span>
                   <span className="font-mono">{fmt(row.totalToInvoice)}</span>
                 </div>
+
+                {(row.extrasTotal > 0 || row.extrasForeign.length > 0) && (
+                  <div className="mt-1.5 rounded-lg border border-white/10 bg-[#0F1218] px-2 py-1.5 space-y-1">
+                    {row.extrasTotal > 0 && (
+                      <>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-[#CBD5E1]">
+                            {es.salary.periodExtrasLabel}
+                            <span className="ml-1 text-[10px] text-[#94A3B8]">
+                              (
+                              {row.extrasCollected > 0 && row.extrasPending > 0
+                                ? `Cob. ${fmt(row.extrasCollected)} · Pend. ${fmt(row.extrasPending)}`
+                                : row.extrasCollected > 0
+                                  ? es.salary.sideJobCollectedLabel
+                                  : 'Pendiente'}
+                              )
+                            </span>
+                          </span>
+                          <span
+                            className={`font-mono font-medium ${
+                              row.extrasPending > 0 && row.extrasCollected === 0
+                                ? 'text-amber-300'
+                                : 'text-emerald-300'
+                            }`}
+                          >
+                            +{fmt(row.extrasTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1 text-[11px] font-semibold text-emerald-300">
+                          <span>
+                            {payPeriod === 'biweekly'
+                              ? es.salary.periodTotalWithExtras
+                              : es.salary.periodTotalWithExtrasGeneric}
+                          </span>
+                          <span className="font-mono">{fmt(row.totalWithExtras)}</span>
+                        </div>
+                      </>
+                    )}
+                    {row.extrasForeign.map((fx) => (
+                      <div
+                        key={fx.currency}
+                        className="flex items-center justify-between gap-2 text-[10px] text-sky-300"
+                      >
+                        <span>
+                          {es.salary.periodExtrasLabel} {fx.currency}
+                        </span>
+                        <span className="font-mono">
+                          {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
+                          {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
+                          {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {!isFutureMonth && (
@@ -860,8 +944,72 @@ export function SalaryView({
             </div>
           ))}
 
-          {/* Trabajos aparte abajo de las facturaciones */}
+          {/* Trabajos extras abajo de las facturaciones */}
           {sideJobsBlock}
+
+          {/* Resumen mensual */}
+          <section
+            aria-label={es.salary.monthSummaryTitle}
+            className="rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-1.5 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+              <h2 className="text-xs font-semibold text-white">{es.salary.monthSummaryTitle}</h2>
+              <span className="text-[10px] text-[#94A3B8]">{monthTotalHours} hs</span>
+            </div>
+
+            <div className="flex items-center justify-between text-[#E2E8F0]">
+              <span>{es.salary.monthSummaryToInvoice}</span>
+              <span className="font-mono font-semibold text-white">{fmt(monthTotalToInvoice)}</span>
+            </div>
+
+            {monthExtrasTotal > 0 && (
+              <>
+                <div className="flex items-center justify-between gap-2 text-[#CBD5E1]">
+                  <span>
+                    {es.salary.summarySideJobs}
+                    <span className="ml-1 text-[10px] text-[#94A3B8]">
+                      (
+                      {monthExtrasCollected > 0 && monthExtrasPending > 0
+                        ? `Cob. ${fmt(monthExtrasCollected)} · Pend. ${fmt(monthExtrasPending)}`
+                        : monthExtrasCollected > 0
+                          ? es.salary.sideJobCollectedLabel
+                          : 'Pendiente'}
+                      )
+                    </span>
+                  </span>
+                  <span
+                    className={`font-mono font-medium ${
+                      monthExtrasPending > 0 && monthExtrasCollected === 0
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                    }`}
+                  >
+                    +{fmt(monthExtrasTotal)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-white/10 pt-1.5 font-semibold text-emerald-300">
+                  <span>{es.salary.monthSummaryTotalWithExtras}</span>
+                  <span className="font-mono">{fmt(monthTotalWithExtras)}</span>
+                </div>
+              </>
+            )}
+
+            {monthExtrasForeign.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {monthExtrasForeign.map((fx) => (
+                  <span
+                    key={fx.currency}
+                    className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-200"
+                  >
+                    {fx.currency}: {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
+                    {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
+                    {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
 
           {!isFutureMonth && periodRows.some((r) => r.settlement.invoiced) && (
             <button
