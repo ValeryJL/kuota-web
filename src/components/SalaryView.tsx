@@ -30,9 +30,12 @@ import {
   type SalaryMonthSnapshot,
   type SalaryPeriodSettlement,
   type SideJobEntryRecord,
+  type SideJobRecord,
   type WorkEntryRecord,
 } from '../lib/kuotaStore';
+import type { NewSideJobEntryInput } from '../lib/sideJobs';
 import type { AccentTheme } from '../lib/theme';
+import { SideJobsSection } from './SideJobsSection';
 
 interface SalaryViewProps {
   year: number;
@@ -57,6 +60,7 @@ interface SalaryViewProps {
   periodSettlements: SalaryPeriodSettlement[];
   salaryHistory: Record<string, SalaryMonthSnapshot>;
   incomeItems: IncomeItemRecord[];
+  sideJobs: SideJobRecord[];
   sideJobEntries: SideJobEntryRecord[];
   onSetMonthWorkEntries: (entries: WorkEntryRecord[]) => void;
   onToggleHoliday: (day: number) => void;
@@ -67,9 +71,10 @@ interface SalaryViewProps {
   onInvoicePeriod: (periodIndex: number, finalAmount: number) => Promise<void>;
   onAddIncomeItem: (item: Omit<IncomeItemRecord, 'id'>) => void;
   onDeleteIncomeItem: (id: string) => void;
-  onAddSideJobEntry: (
-    entry: Omit<SideJobEntryRecord, 'id' | 'sideJobId'> & { sideJobId?: string },
-  ) => void;
+  onCreateSideJob: (job: Omit<SideJobRecord, 'id'>) => void;
+  onUpdateSideJob: (job: SideJobRecord) => void;
+  onAddSideJobEntry: (entry: NewSideJobEntryInput) => void;
+  onUpdateSideJobEntry: (entry: SideJobEntryRecord) => void;
   onToggleSideJobCollected: (id: string) => void;
   onDeleteSideJobEntry: (id: string) => void;
   onNavigateMonth: (year: number, month: number) => void;
@@ -100,6 +105,7 @@ export function SalaryView({
   periodSettlements,
   salaryHistory,
   incomeItems,
+  sideJobs,
   sideJobEntries,
   onSetMonthWorkEntries,
   onToggleHoliday,
@@ -107,7 +113,10 @@ export function SalaryView({
   onInvoicePeriod,
   onAddIncomeItem,
   onDeleteIncomeItem,
+  onCreateSideJob,
+  onUpdateSideJob,
   onAddSideJobEntry,
+  onUpdateSideJobEntry,
   onToggleSideJobCollected,
   onDeleteSideJobEntry,
   onNavigateMonth,
@@ -180,13 +189,6 @@ export function SalaryView({
   const [monoLoading, setMonoLoading] = useState(false);
   // Quincena bajo el mouse para resaltar/sombrear días del calendario
   const [hoveredPeriod, setHoveredPeriod] = useState<number | null>(null);
-
-  // Trabajos aparte compact row form
-  const [sjDesc, setSjDesc] = useState('');
-  const [sjRateType, setSjRateType] = useState<'fixed' | 'hourly'>('fixed');
-  const [sjHours, setSjHours] = useState('1');
-  const [sjRateOrAmount, setSjRateOrAmount] = useState('');
-  const [sjCurrency, setSjCurrency] = useState<'ARS' | 'USD'>('ARS');
 
   useEffect(() => {
     if (addKind !== 'monotributo' || monoCats.length > 0) return;
@@ -389,53 +391,52 @@ export function SalaryView({
     setAddingItemPeriod(null);
   };
 
-  const handleAddSideJobSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const rateOrAmt = Number(sjRateOrAmount);
-    const hrs = sjRateType === 'hourly' ? Number(sjHours) || 0 : 0;
-    if (!sjDesc.trim() || !Number.isFinite(rateOrAmt) || rateOrAmt <= 0) return;
-    const totalAmt = sjRateType === 'hourly' ? hrs * rateOrAmt : rateOrAmt;
-    onAddSideJobEntry({
-      description: sjDesc.trim(),
-      rateType: sjRateType,
-      hours: hrs,
-      hourlyRate: sjRateType === 'hourly' ? rateOrAmt : 0,
-      amount: totalAmt,
-      currency: sjCurrency,
-      collected: false,
-      collectedAt: null,
-      entryDate: new Date().toISOString().slice(0, 10),
-      notes: '',
-    });
-    setSjDesc('');
-    setSjRateOrAmount('');
-    setSjHours('1');
-  };
-
   const nextMonthDate = new Date(year, month, 1);
+
+  const sideJobsBlock = (
+    <SideJobsSection
+      year={year}
+      month={month}
+      accent={accent}
+      currency={currency}
+      currencyFormat={currencyFormat}
+      sideJobs={sideJobs}
+      sideJobEntries={sideJobEntries}
+      onCreateSideJob={onCreateSideJob}
+      onUpdateSideJob={onUpdateSideJob}
+      onAddSideJobEntry={onAddSideJobEntry}
+      onUpdateSideJobEntry={onUpdateSideJobEntry}
+      onToggleSideJobCollected={onToggleSideJobCollected}
+      onDeleteSideJobEntry={onDeleteSideJobEntry}
+    />
+  );
 
   if (!salaryEnabled && workEntries.length === 0) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-[#171B24] p-6 text-center space-y-4">
-        <Clock className="mx-auto h-8 w-8 text-[#94A3B8]" />
-        <div className="space-y-1">
-          <h1 className="text-lg font-semibold text-white">Control de sueldo desactivado</h1>
-          <p className="text-xs text-[#94A3B8]">
-            Si trabajás por horas, quincenas o sueldo mensual, habilitá este módulo para llevar tu calendario y facturación. Si no, tu ingreso propio queda en {fmt(0)}.
-          </p>
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="rounded-2xl border border-white/10 bg-[#171B24] p-6 text-center space-y-4">
+          <Clock className="mx-auto h-8 w-8 text-[#94A3B8]" />
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-white">Control de sueldo desactivado</h1>
+            <p className="text-xs text-[#94A3B8]">
+              Si trabajás por horas, quincenas o sueldo mensual, habilitá este módulo para llevar tu calendario y facturación. Igual podés cargar tus trabajos aparte abajo.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onEnableSalary();
+              handleLoadWorkingDays();
+            }}
+            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white"
+            style={{ backgroundColor: accent.hex }}
+          >
+            <Plus className="h-4 w-4" />
+            Habilitar módulo de sueldo
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            onEnableSalary();
-            handleLoadWorkingDays();
-          }}
-          className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white"
-          style={{ backgroundColor: accent.hex }}
-        >
-          <Plus className="h-4 w-4" />
-          Habilitar módulo de sueldo
-        </button>
+
+        {sideJobsBlock}
       </div>
     );
   }
@@ -859,96 +860,8 @@ export function SalaryView({
             </div>
           ))}
 
-          {/* Trabajos aparte abajo de las facturaciones, compacto y en fila */}
-          <div className="rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-2">
-            <h2 className="text-xs font-semibold text-white">{es.salary.sideJobsTitle}</h2>
-
-            <form onSubmit={handleAddSideJobSubmit} className="flex flex-wrap items-center gap-1.5">
-              <input
-                value={sjDesc}
-                onChange={(e) => setSjDesc(e.target.value)}
-                placeholder="Trabajo / cliente..."
-                className="min-w-[110px] flex-1 rounded-md border border-white/10 bg-[#0F1218] px-2 py-1 text-[11px] text-white"
-              />
-              <select
-                value={sjRateType}
-                onChange={(e) => setSjRateType(e.target.value as 'fixed' | 'hourly')}
-                className="rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
-              >
-                <option value="fixed">Fijo</option>
-                <option value="hourly">Hs</option>
-              </select>
-              {sjRateType === 'hourly' && (
-                <input
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={sjHours}
-                  onChange={(e) => setSjHours(e.target.value)}
-                  placeholder="Hs"
-                  className="w-12 rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
-                />
-              )}
-              <select
-                value={sjCurrency}
-                onChange={(e) => setSjCurrency(e.target.value as 'ARS' | 'USD')}
-                className="rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
-              >
-                <option value="ARS">ARS</option>
-                <option value="USD">USD</option>
-              </select>
-              <input
-                type="number"
-                step="0.01"
-                min={0}
-                value={sjRateOrAmount}
-                onChange={(e) => setSjRateOrAmount(e.target.value)}
-                placeholder={sjRateType === 'hourly' ? '$/h' : 'Monto'}
-                className="w-20 rounded-md border border-white/10 bg-[#0F1218] px-2 py-1 text-[11px] text-white"
-              />
-              <button
-                type="submit"
-                className="rounded-md px-2.5 py-1 text-[11px] font-medium text-white"
-                style={{ backgroundColor: accent.hex }}
-              >
-                +
-              </button>
-            </form>
-
-            {sideJobEntries.length > 0 && (
-              <div className="max-h-24 overflow-y-auto space-y-1 text-[11px]">
-                {sideJobEntries.map((e) => (
-                  <div
-                    key={e.id}
-                    className="flex items-center justify-between gap-2 rounded bg-[#0F1218] px-2.5 py-1"
-                  >
-                    <span className="truncate text-white">{e.description}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono text-[#E2E8F0]">{fmt(e.amount, e.currency)}</span>
-                      <button
-                        type="button"
-                        onClick={() => onToggleSideJobCollected(e.id)}
-                        className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
-                          e.collected
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                            : 'border-white/15 bg-white/5 text-white'
-                        }`}
-                      >
-                        {e.collected ? 'Cobrado ✓' : 'Cobrar'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSideJobEntry(e.id)}
-                        className="text-rose-400/70 hover:text-rose-300"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Trabajos aparte abajo de las facturaciones */}
+          {sideJobsBlock}
 
           {!isFutureMonth && periodRows.some((r) => r.settlement.invoiced) && (
             <button
