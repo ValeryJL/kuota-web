@@ -20,7 +20,6 @@ import {
   getPeriodIndexForDay,
   getPreviousYearMonth,
   getWorkingDaysInMonth,
-  isSideJobEntryInMonth,
   resolveBillingStartMonth,
   resolveFixedAmountForMonth,
   type PayPeriodType,
@@ -47,10 +46,13 @@ import {
   type WorkEntryRecord,
 } from '../lib/kuotaStore';
 import {
+  computeExpectedPayDate,
   createDefaultSideJobRecord,
   resolveSideJobId,
   sanitizeCachedSideJobEntries,
+  sanitizeCachedSideJobs,
   submitSideJobEntry,
+  summarizeSideJobsForMonth,
   type InFlightDefaultSideJob,
 } from '../lib/sideJobs';
 import { supabase } from '../lib/supabase';
@@ -170,7 +172,10 @@ export function AppShell({
         const raw = localStorage.getItem('kuota_salary_cache_demo');
         if (raw) {
           const cached = JSON.parse(raw) as Partial<KuotaState>;
-          const sideJobs = Array.isArray(cached.sideJobs) ? cached.sideJobs : base.sideJobs;
+          const sideJobs =
+            cached.sideJobs !== undefined
+              ? sanitizeCachedSideJobs(cached.sideJobs)
+              : base.sideJobs;
           const sideJobEntries =
             cached.sideJobEntries !== undefined
               ? sanitizeCachedSideJobEntries(cached.sideJobEntries, sideJobs)
@@ -195,6 +200,7 @@ export function AppShell({
           holidaysByMonth: state.holidaysByMonth,
           salaryPeriodsByMonth: state.salaryPeriodsByMonth,
           salaryHistory: state.salaryHistory,
+          sideJobs: state.sideJobs,
           sideJobEntries: state.sideJobEntries,
         }),
       );
@@ -208,6 +214,7 @@ export function AppShell({
     state.holidaysByMonth,
     state.salaryPeriodsByMonth,
     state.salaryHistory,
+    state.sideJobs,
     state.sideJobEntries,
   ]);
 
@@ -349,17 +356,15 @@ export function AppShell({
     [state.salaryPeriodsByMonth, monthKey, state.profile.defaultHourlyRate],
   );
 
+  const sideJobsMonthSummary = useMemo(
+    () => summarizeSideJobsForMonth(state.sideJobEntries, monthKey, state.profile.currency),
+    [state.sideJobEntries, monthKey, state.profile.currency],
+  );
+
   // Compute own monthly salary income:
   // When payPeriod === 'monthly', month M's available salary comes from month M-1 (invoiced/collected in arrears).
   const ownMonthlyIncome = useMemo(() => {
-    const collectedSideJobsTotal = state.sideJobEntries
-      .filter(
-        (e) =>
-          e.collected &&
-          e.currency === state.profile.currency &&
-          isSideJobEntryInMonth(e.entryDate, e.collectedAt, monthKey),
-      )
-      .reduce((acc, e) => acc + e.amount, 0);
+    const collectedSideJobsTotal = sideJobsMonthSummary.profileCurrency.collected;
 
     const isMonthlyArrears = state.profile.payPeriod === 'monthly';
     const prevYM = getPreviousYearMonth(year, month);
@@ -393,15 +398,13 @@ export function AppShell({
   }, [
     year,
     month,
-    monthKey,
+    sideJobsMonthSummary.profileCurrency.collected,
     state.profile.salaryEnabled,
     state.profile.payPeriod,
     state.workEntriesByMonth,
     state.salaryPeriodsByMonth,
     state.profile.defaultHourlyRate,
-    state.profile.currency,
     state.incomeItems,
-    state.sideJobEntries,
   ]);
 
   const monthlyIncome = ownMonthlyIncome + state.sharedSpaceIncome;
@@ -411,10 +414,14 @@ export function AppShell({
     ownCurrentMonthQ1Income,
     ownCurrentMonthQ2Income,
     ownCollectedSideJobsTotal,
+    ownCollectedSideJobsWave1,
+    ownCollectedSideJobsWave2,
     prevMonthQ2Income,
     currentMonthQ1Income,
     currentMonthQ2Income,
     extrasAndSharedIncome,
+    wave1ExtrasIncome,
+    wave2ExtrasIncome,
   } = useMemo(() => {
     const getPeriodIncome = (targetYear: number, targetMonth: number, periodIdx: number): number => {
       if (!state.profile.salaryEnabled) return 0;
@@ -463,33 +470,37 @@ export function AppShell({
           ? 4
           : 2;
 
-    const collectedSideJobsTotal = state.sideJobEntries
-      .filter(
-        (e) =>
-          e.collected &&
-          e.currency === state.profile.currency &&
-          isSideJobEntryInMonth(e.entryDate, e.collectedAt, monthKey),
-      )
-      .reduce((acc, e) => acc + e.amount, 0);
+    const collectedSideJobsTotal = sideJobsMonthSummary.profileCurrency.collected;
+    const collectedSideJobsWave1 = sideJobsMonthSummary.profileCurrency.collectedWave1;
+    const collectedSideJobsWave2 = sideJobsMonthSummary.profileCurrency.collectedWave2;
 
     const ownPrevQ2 = getPeriodIncome(prevYear, prevMonth, lastPeriodIdx);
     const ownQ1 = state.profile.payPeriod === 'monthly' ? 0 : getPeriodIncome(year, month, 1);
     const ownQ2 = state.profile.payPeriod === 'monthly' ? 0 : getPeriodIncome(year, month, 2);
+
+    const w1Extras = collectedSideJobsWave1 + state.sharedExtrasWave1Income;
+    const w2Extras = collectedSideJobsWave2 + state.sharedExtrasWave2Income;
 
     return {
       ownPrevMonthQ2Income: ownPrevQ2,
       ownCurrentMonthQ1Income: ownQ1,
       ownCurrentMonthQ2Income: ownQ2,
       ownCollectedSideJobsTotal: collectedSideJobsTotal,
+      ownCollectedSideJobsWave1: collectedSideJobsWave1,
+      ownCollectedSideJobsWave2: collectedSideJobsWave2,
       prevMonthQ2Income: ownPrevQ2 + state.sharedPrevMonthQ2Income,
       currentMonthQ1Income: ownQ1 + state.sharedCurrentMonthQ1Income,
       currentMonthQ2Income: ownQ2 + state.sharedCurrentMonthQ2Income,
       extrasAndSharedIncome: collectedSideJobsTotal + state.sharedExtrasIncome,
+      wave1ExtrasIncome: w1Extras,
+      wave2ExtrasIncome: w2Extras,
     };
   }, [
     year,
     month,
-    monthKey,
+    sideJobsMonthSummary.profileCurrency.collected,
+    sideJobsMonthSummary.profileCurrency.collectedWave1,
+    sideJobsMonthSummary.profileCurrency.collectedWave2,
     state.salaryPeriodsByMonth,
     state.workEntriesByMonth,
     state.profile.salaryEnabled,
@@ -498,17 +509,18 @@ export function AppShell({
     state.profile.defaultStartTime,
     state.profile.defaultEndTime,
     state.profile.includeHolidaysInAuto,
-    state.profile.currency,
     state.holidaysByMonth,
     state.incomeItems,
-    state.sideJobEntries,
     state.sharedPrevMonthQ2Income,
     state.sharedCurrentMonthQ1Income,
     state.sharedCurrentMonthQ2Income,
     state.sharedExtrasIncome,
+    state.sharedExtrasWave1Income,
+    state.sharedExtrasWave2Income,
   ]);
 
   // Sync own monthly income to monthly_balances so shared space partners can see it
+  // Also syncs when salaryEnabled is false as long as collected side jobs > 0.
   useEffect(() => {
     if (isDemo || !supabase) return;
     const sharedSpace = state.spaces.find((s) => s.spaceType !== 'personal');
@@ -516,7 +528,10 @@ export function AppShell({
     supabase.auth.getUser().then(({ data }) => {
       const uid = data.user?.id;
       if (!uid || !supabase) return;
-      if (!state.profile.salaryEnabled || ownMonthlyIncome <= 0) {
+      const shouldSyncBalance =
+        (state.profile.salaryEnabled && ownMonthlyIncome > 0) ||
+        ownCollectedSideJobsTotal > 0;
+      if (!shouldSyncBalance) {
         supabase
           .from('monthly_balances')
           .delete()
@@ -537,6 +552,8 @@ export function AppShell({
             q1_income: ownCurrentMonthQ1Income,
             q2_income: ownCurrentMonthQ2Income,
             extras_income: ownCollectedSideJobsTotal,
+            extras_wave1_income: ownCollectedSideJobsWave1,
+            extras_wave2_income: ownCollectedSideJobsWave2,
             space_id: sharedSpace.id,
           },
           { onConflict: 'user_id,year,month' },
@@ -549,6 +566,8 @@ export function AppShell({
     ownCurrentMonthQ1Income,
     ownCurrentMonthQ2Income,
     ownCollectedSideJobsTotal,
+    ownCollectedSideJobsWave1,
+    ownCollectedSideJobsWave2,
     state.profile.salaryEnabled,
     state.spaces,
     year,
@@ -1477,6 +1496,10 @@ export function AppShell({
               currentMonthQ1Income={currentMonthQ1Income}
               currentMonthQ2Income={currentMonthQ2Income}
               extrasAndSharedIncome={extrasAndSharedIncome}
+              wave1ExtrasIncome={wave1ExtrasIncome}
+              wave2ExtrasIncome={wave2ExtrasIncome}
+              pendingSideJobsTotal={sideJobsMonthSummary.profileCurrency.pending}
+              foreignSideJobsSummary={sideJobsMonthSummary.foreignCurrencies}
               computedPreviousRemainder={0}
               carryOverOverride={state.profile.carryOverOverride}
               onSetCarryOverOverride={(val) => handleUpdateProfile({ carryOverOverride: val })}
@@ -1491,6 +1514,8 @@ export function AppShell({
                 currentMonthQ1: ownCurrentMonthQ1Income,
                 currentMonthQ2: ownCurrentMonthQ2Income,
                 extras: ownCollectedSideJobsTotal,
+                extrasWave1: ownCollectedSideJobsWave1,
+                extrasWave2: ownCollectedSideJobsWave2,
               }}
               sharedSalaryBreakdown={state.sharedSalaryBreakdown}
             />
@@ -1811,7 +1836,94 @@ export function AppShell({
                     });
                 }
               }}
+              sideJobs={state.sideJobs}
               sideJobEntries={state.sideJobEntries}
+              onCreateSideJob={(job) => {
+                const newJob: SideJobRecord = { ...job, id: crypto.randomUUID() };
+                setState((cur) => ({
+                  ...cur,
+                  sideJobs: [...cur.sideJobs, newJob],
+                }));
+                if (!isDemo && supabase) {
+                  const client = supabase;
+                  client.auth.getUser().then(({ data, error }) => {
+                    if (error) {
+                      notifyDbError('crear trabajo aparte', error);
+                      return;
+                    }
+                    const uid = data.user?.id;
+                    if (!uid) return;
+                    client
+                      .from('side_jobs')
+                      .insert({
+                        id: newJob.id,
+                        user_id: uid,
+                        name: newJob.name,
+                        client: newJob.client,
+                        rate_type: newJob.rateType,
+                        default_rate: newJob.defaultRate,
+                        pay_frequency: newJob.payFrequency,
+                        pay_day_1: newJob.payDay1,
+                        pay_day_2: newJob.payDay2,
+                        pay_weekday: newJob.payWeekday,
+                        pay_in_arrears: newJob.payInArrears,
+                        currency: newJob.currency,
+                        is_active: newJob.isActive,
+                      })
+                      .then(({ error: insertErr }) => {
+                        if (insertErr) {
+                          setState((cur) => ({
+                            ...cur,
+                            sideJobs: cur.sideJobs.filter((sj) => sj.id !== newJob.id),
+                          }));
+                          notifyDbError('crear trabajo aparte', insertErr);
+                        }
+                      });
+                  });
+                }
+              }}
+              onUpdateSideJob={(updatedJob) => {
+                const previousJob = stateRef.current.sideJobs.find(
+                  (sj) => sj.id === updatedJob.id,
+                );
+                setState((cur) => ({
+                  ...cur,
+                  sideJobs: cur.sideJobs.map((sj) =>
+                    sj.id === updatedJob.id ? updatedJob : sj,
+                  ),
+                }));
+                if (!isDemo && supabase) {
+                  supabase
+                    .from('side_jobs')
+                    .update({
+                      name: updatedJob.name,
+                      client: updatedJob.client,
+                      rate_type: updatedJob.rateType,
+                      default_rate: updatedJob.defaultRate,
+                      pay_frequency: updatedJob.payFrequency,
+                      pay_day_1: updatedJob.payDay1,
+                      pay_day_2: updatedJob.payDay2,
+                      pay_weekday: updatedJob.payWeekday,
+                      pay_in_arrears: updatedJob.payInArrears,
+                      currency: updatedJob.currency,
+                      is_active: updatedJob.isActive,
+                    })
+                    .eq('id', updatedJob.id)
+                    .then(({ error }) => {
+                      if (error) {
+                        if (previousJob) {
+                          setState((cur) => ({
+                            ...cur,
+                            sideJobs: cur.sideJobs.map((sj) =>
+                              sj.id === previousJob.id ? previousJob : sj,
+                            ),
+                          }));
+                        }
+                        notifyDbError('actualizar trabajo aparte', error);
+                      }
+                    });
+                }
+              }}
               onAddSideJobEntry={(entry) => {
                 const defaultEntryDate = `${monthKey}-01`;
 
@@ -1829,11 +1941,19 @@ export function AppShell({
                       sideJobs: [...stateRef.current.sideJobs, createdDefaultParent],
                     };
                   }
+                  const entryDate = entry.entryDate || defaultEntryDate;
+                  const parentJob =
+                    stateRef.current.sideJobs.find((sj) => sj.id === resolvedSideJobId) ??
+                    createdDefaultParent ??
+                    undefined;
+                  const expectedPayDate =
+                    entry.expectedPayDate || computeExpectedPayDate(entryDate, parentJob);
                   const newEntry: SideJobEntryRecord = {
                     ...entry,
                     id: crypto.randomUUID(),
                     sideJobId: resolvedSideJobId,
-                    entryDate: entry.entryDate || defaultEntryDate,
+                    entryDate,
+                    expectedPayDate,
                   };
                   setState((cur) => ({
                     ...cur,
@@ -1885,6 +2005,13 @@ export function AppShell({
                         client: record.client,
                         rate_type: record.rateType,
                         default_rate: record.defaultRate,
+                        pay_frequency: record.payFrequency,
+                        pay_day_1: record.payDay1,
+                        pay_day_2: record.payDay2,
+                        pay_weekday: record.payWeekday,
+                        pay_in_arrears: record.payInArrears,
+                        currency: record.currency,
+                        is_active: record.isActive,
                       });
                       if (sjErr) throw sjErr;
                     } catch (err) {
@@ -1912,6 +2039,7 @@ export function AppShell({
                       side_job_id: persistedEntry.sideJobId,
                       user_id: uid,
                       entry_date: persistedEntry.entryDate,
+                      expected_pay_date: persistedEntry.expectedPayDate,
                       hours: persistedEntry.hours,
                       amount: persistedEntry.amount,
                       notes: persistedEntry.notes,
@@ -1926,6 +2054,47 @@ export function AppShell({
                     notifyDbError('guardar trabajo aparte', err);
                   },
                 });
+              }}
+              onUpdateSideJobEntry={(updatedEntry) => {
+                const previousEntry = stateRef.current.sideJobEntries.find(
+                  (e) => e.id === updatedEntry.id,
+                );
+                setState((cur) => ({
+                  ...cur,
+                  sideJobEntries: cur.sideJobEntries.map((e) =>
+                    e.id === updatedEntry.id ? updatedEntry : e,
+                  ),
+                }));
+                if (!isDemo && supabase) {
+                  supabase
+                    .from('side_job_entries')
+                    .update({
+                      side_job_id: updatedEntry.sideJobId,
+                      description: updatedEntry.description,
+                      hours: updatedEntry.hours,
+                      amount: updatedEntry.amount,
+                      currency: updatedEntry.currency,
+                      entry_date: updatedEntry.entryDate,
+                      expected_pay_date: updatedEntry.expectedPayDate,
+                      notes: updatedEntry.notes,
+                      collected: updatedEntry.collected,
+                      collected_at: updatedEntry.collectedAt,
+                    })
+                    .eq('id', updatedEntry.id)
+                    .then(({ error }) => {
+                      if (error) {
+                        if (previousEntry) {
+                          setState((cur) => ({
+                            ...cur,
+                            sideJobEntries: cur.sideJobEntries.map((e) =>
+                              e.id === previousEntry.id ? previousEntry : e,
+                            ),
+                          }));
+                        }
+                        notifyDbError('editar trabajo aparte', error);
+                      }
+                    });
+                }
               }}
               onToggleSideJobCollected={(id) => {
                 const target = stateRef.current.sideJobEntries.find((e) => e.id === id);
@@ -2171,6 +2340,7 @@ export function AppShell({
               fixedValues={state.fixedValues}
               indexRates={state.indexRates}
               spaces={state.spaces}
+              sideJobEntries={state.sideJobEntries}
               sharedMonthlyIncomeByMonth={state.sharedMonthlyIncomeByMonth}
               sharedBaselineIncome={state.sharedSpaceIncome}
             />

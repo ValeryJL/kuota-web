@@ -143,12 +143,21 @@ export function isFixedPlanActiveInMonth(
   return true;
 }
 
+export type SideJobPayFrequency = 'per_entry' | 'weekly' | 'biweekly' | 'monthly';
+
 export interface SideJobRecord {
   id: string;
   name: string;
   client: string;
   rateType: 'fixed' | 'hourly';
   defaultRate: number;
+  payFrequency: SideJobPayFrequency;
+  payDay1: number | null;
+  payDay2: number | null;
+  payWeekday: number | null; // 0 = Sunday .. 6 = Saturday
+  payInArrears: boolean;
+  currency: 'ARS' | 'USD';
+  isActive: boolean;
 }
 
 export interface SideJobEntryRecord {
@@ -163,6 +172,7 @@ export interface SideJobEntryRecord {
   collected: boolean;
   collectedAt: string | null;
   entryDate: string;
+  expectedPayDate: string | null;
   notes: string;
 }
 
@@ -226,6 +236,8 @@ export interface SharedSalaryBreakdownItem {
   currentMonthQ1: number;
   currentMonthQ2: number;
   extras: number;
+  extrasWave1: number;
+  extrasWave2: number;
 }
 
 export interface KuotaState {
@@ -235,6 +247,8 @@ export interface KuotaState {
   sharedCurrentMonthQ1Income: number;
   sharedCurrentMonthQ2Income: number;
   sharedExtrasIncome: number;
+  sharedExtrasWave1Income: number;
+  sharedExtrasWave2Income: number;
   sharedSalaryBreakdown: SharedSalaryBreakdownItem[];
   sharedMonthlyIncomeByMonth: Record<string, number>;
   spaces: PaymentSpaceRecord[];
@@ -297,6 +311,8 @@ export function createEmptyState(year: number, month: number): KuotaState {
     sharedCurrentMonthQ1Income: 0,
     sharedCurrentMonthQ2Income: 0,
     sharedExtrasIncome: 0,
+    sharedExtrasWave1Income: 0,
+    sharedExtrasWave2Income: 0,
     sharedSalaryBreakdown: [],
     sharedMonthlyIncomeByMonth: {},
     spaces: [],
@@ -598,7 +614,9 @@ export async function loadKuotaFromSupabase(
     supabase.from('space_invites').select('*'),
     supabase
       .from('monthly_balances')
-      .select('user_id, year, month, expected_salary, actual_salary_override, q1_income, q2_income, extras_income, space_id')
+      .select(
+        'user_id, year, month, expected_salary, actual_salary_override, q1_income, q2_income, extras_income, extras_wave1_income, extras_wave2_income, space_id',
+      )
       .neq('user_id', userId),
     supabase.from('profiles').select('id, full_name').neq('id', userId),
     supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(20),
@@ -768,9 +786,22 @@ export async function loadKuotaFromSupabase(
     partial.sideJobs = sideJobsRes.data.map((sj) => ({
       id: sj.id,
       name: sj.name,
-      client: sj.client,
-      rateType: sj.rate_type,
-      defaultRate: Number(sj.default_rate),
+      client: sj.client ?? '',
+      rateType: sj.rate_type === 'hourly' ? 'hourly' : 'fixed',
+      defaultRate: Number(sj.default_rate ?? 0),
+      payFrequency:
+        sj.pay_frequency === 'weekly' ||
+        sj.pay_frequency === 'biweekly' ||
+        sj.pay_frequency === 'monthly'
+          ? sj.pay_frequency
+          : 'per_entry',
+      payDay1: sj.pay_day_1 !== null && sj.pay_day_1 !== undefined ? Number(sj.pay_day_1) : null,
+      payDay2: sj.pay_day_2 !== null && sj.pay_day_2 !== undefined ? Number(sj.pay_day_2) : null,
+      payWeekday:
+        sj.pay_weekday !== null && sj.pay_weekday !== undefined ? Number(sj.pay_weekday) : null,
+      payInArrears: sj.pay_in_arrears !== undefined && sj.pay_in_arrears !== null ? Boolean(sj.pay_in_arrears) : true,
+      currency: (sj.currency === 'USD' ? 'USD' : 'ARS') as 'ARS' | 'USD',
+      isActive: sj.is_active !== undefined && sj.is_active !== null ? Boolean(sj.is_active) : true,
     }));
   }
 
@@ -787,6 +818,7 @@ export async function loadKuotaFromSupabase(
       collected: Boolean(e.collected ?? false),
       collectedAt: e.collected_at ?? null,
       entryDate: e.entry_date,
+      expectedPayDate: e.expected_pay_date ?? null,
       notes: e.notes ?? '',
     }));
   }
@@ -815,6 +847,8 @@ export async function loadKuotaFromSupabase(
     let q1Sum = 0;
     let q2Sum = 0;
     let extrasSum = 0;
+    let extrasWave1Sum = 0;
+    let extrasWave2Sum = 0;
     let prevQ2Sum = 0;
     const breakdownMap = new Map<string, SharedSalaryBreakdownItem>();
     const byMonth: Record<string, number> = {};
@@ -824,18 +858,29 @@ export async function loadKuotaFromSupabase(
       const q1 = Number(row.q1_income ?? 0);
       const q2 = Number(row.q2_income ?? 0);
       const extras = Number(row.extras_income ?? 0);
+      const extrasWave1Raw = Number(row.extras_wave1_income ?? 0);
+      const extrasWave2Raw = Number(row.extras_wave2_income ?? 0);
       const fallback = Number(row.actual_salary_override ?? row.expected_salary ?? 0);
 
-      if (q1 > 0 || q2 > 0) {
+      const hasWaveSplit = extrasWave1Raw > 0 || extrasWave2Raw > 0;
+      const totalExtrasRow = extras > 0 ? extras : extrasWave1Raw + extrasWave2Raw;
+      const rowExtrasWave1 = extrasWave1Raw;
+      const rowExtrasWave2 = hasWaveSplit ? extrasWave2Raw : totalExtrasRow;
+      const effectiveFallback = q1 === 0 && q2 === 0 && totalExtrasRow === 0 ? fallback : 0;
+      const rowExtrasTotal = totalExtrasRow + effectiveFallback;
+      const rowExtrasWave2Total = rowExtrasWave2 + effectiveFallback;
+
+      if (q1 > 0 || q2 > 0 || rowExtrasTotal > 0) {
         const mKey = getMonthKey(row.year, row.month);
-        byMonth[mKey] = (byMonth[mKey] ?? 0) + q1 + q2 + extras;
+        byMonth[mKey] = (byMonth[mKey] ?? 0) + q1 + q2 + rowExtrasTotal;
       }
 
       if (row.year === year && row.month === month) {
-        const rowExtras = q1 === 0 && q2 === 0 ? extras + fallback : extras;
         q1Sum += q1;
         q2Sum += q2;
-        extrasSum += rowExtras;
+        extrasSum += rowExtrasTotal;
+        extrasWave1Sum += rowExtrasWave1;
+        extrasWave2Sum += rowExtrasWave2Total;
         const entry = breakdownMap.get(uid) ?? {
           userId: uid,
           name: nameByUserId.get(uid) || 'Miembro compartido',
@@ -843,13 +888,17 @@ export async function loadKuotaFromSupabase(
           currentMonthQ1: 0,
           currentMonthQ2: 0,
           extras: 0,
+          extrasWave1: 0,
+          extrasWave2: 0,
         };
         entry.currentMonthQ1 += q1;
         entry.currentMonthQ2 += q2;
-        entry.extras += rowExtras;
+        entry.extras += rowExtrasTotal;
+        entry.extrasWave1 += rowExtrasWave1;
+        entry.extrasWave2 += rowExtrasWave2Total;
         breakdownMap.set(uid, entry);
       } else if (row.year === prevYear && row.month === prevMonth) {
-        const rowPrevQ2 = q2 > 0 ? q2 : fallback;
+        const rowPrevQ2 = q2 > 0 ? q2 : effectiveFallback;
         prevQ2Sum += rowPrevQ2;
         const entry = breakdownMap.get(uid) ?? {
           userId: uid,
@@ -858,6 +907,8 @@ export async function loadKuotaFromSupabase(
           currentMonthQ1: 0,
           currentMonthQ2: 0,
           extras: 0,
+          extrasWave1: 0,
+          extrasWave2: 0,
         };
         entry.prevMonthQ2 += rowPrevQ2;
         breakdownMap.set(uid, entry);
@@ -867,6 +918,8 @@ export async function loadKuotaFromSupabase(
     partial.sharedCurrentMonthQ1Income = q1Sum;
     partial.sharedCurrentMonthQ2Income = q2Sum;
     partial.sharedExtrasIncome = extrasSum;
+    partial.sharedExtrasWave1Income = extrasWave1Sum;
+    partial.sharedExtrasWave2Income = extrasWave2Sum;
     partial.sharedPrevMonthQ2Income = prevQ2Sum;
     partial.sharedSpaceIncome = q1Sum + q2Sum + extrasSum;
     partial.sharedSalaryBreakdown = Array.from(breakdownMap.values());
