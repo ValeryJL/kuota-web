@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { es } from '../i18n/es';
-import { formatCurrency } from '../lib/calculations';
+import { formatCurrency, type PayPeriodType } from '../lib/calculations';
 import {
   getMonthKey,
   type SideJobEntryRecord,
@@ -20,9 +20,11 @@ import {
   computeExpectedPayDate,
   DEFAULT_SIDE_JOB_NAME,
   getEffectiveSideJobPayDate,
+  getEffectiveSideJobWorkDate,
+  getSideJobSalaryPeriodIndex,
   getSideJobWave,
-  isSideJobEntryInPayMonth,
-  summarizeSideJobsForMonth,
+  isSideJobEntryInWorkMonth,
+  summarizeSideJobsForWorkMonth,
   type NewSideJobEntryInput,
 } from '../lib/sideJobs';
 import type { AccentTheme } from '../lib/theme';
@@ -33,6 +35,7 @@ export interface SideJobsSectionProps {
   accent: AccentTheme;
   currency: string;
   currencyFormat: string;
+  payPeriod?: PayPeriodType;
   sideJobs: SideJobRecord[];
   sideJobEntries: SideJobEntryRecord[];
   onCreateSideJob: (job: Omit<SideJobRecord, 'id'>) => void;
@@ -44,6 +47,54 @@ export interface SideJobsSectionProps {
 }
 
 type EntryFilter = 'month' | 'pending' | 'all';
+
+const SHORT_MONTHS_ES = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const;
+
+function getShortMonthAbbr(iso: string | null | undefined): string {
+  if (!iso || iso.length < 7) return '';
+  const m = Number(iso.slice(5, 7));
+  if (!Number.isFinite(m) || m < 1 || m > 12) return '';
+  return SHORT_MONTHS_ES[m - 1] ?? '';
+}
+
+function formatWaveBadgeLabel(
+  workDate: string | null | undefined,
+  payDate: string | null | undefined,
+): string {
+  const effPay = payDate || workDate || '';
+  const wave = getSideJobWave(effPay);
+  const base = wave === 1 ? es.salary.sideJobWave1Badge : es.salary.sideJobWave2Badge;
+  const workMonth = (workDate || effPay).slice(0, 7);
+  const payMonth = effPay.slice(0, 7);
+  if (workMonth && payMonth && workMonth !== payMonth) {
+    const abbr = getShortMonthAbbr(effPay);
+    return abbr ? `${base} ${abbr}` : base;
+  }
+  return base;
+}
+
+function formatSalaryPeriodBadge(periodIndex: number, payPeriod: PayPeriodType): string {
+  if (payPeriod === 'biweekly') {
+    return periodIndex === 1 ? '1ª Q' : '2ª Q';
+  }
+  if (payPeriod === 'weekly') {
+    return `S${periodIndex}`;
+  }
+  return 'Mes';
+}
 
 function getTodayLocalIso(): string {
   const d = new Date();
@@ -63,6 +114,11 @@ function formatShortDate(iso: string | null | undefined): string {
   const [y, m, d] = iso.slice(0, 10).split('-');
   if (!y || !m || !d) return iso;
   return `${d}/${m}`;
+}
+
+function getPreset1stThisMonth(baseIso: string): string {
+  const ref = baseIso && baseIso.length >= 7 ? baseIso : getTodayLocalIso();
+  return `${ref.slice(0, 7)}-01`;
 }
 
 function getPreset16th(baseIso: string): string {
@@ -102,6 +158,7 @@ export function SideJobsSection({
   accent,
   currency,
   currencyFormat,
+  payPeriod = 'biweekly',
   sideJobs,
   sideJobEntries,
   onCreateSideJob,
@@ -184,15 +241,15 @@ export function SideJobsSection({
   const [jobPayInArrears, setJobPayInArrears] = useState(true);
 
   const monthSummary = useMemo(
-    () => summarizeSideJobsForMonth(sideJobEntries, viewingKey, currency),
-    [sideJobEntries, viewingKey, currency],
+    () => summarizeSideJobsForWorkMonth(sideJobEntries, viewingKey, currency, payPeriod),
+    [sideJobEntries, viewingKey, currency, payPeriod],
   );
 
   const counts = useMemo(() => {
     let inMonth = 0;
     let pending = 0;
     for (const e of sideJobEntries) {
-      if (isSideJobEntryInPayMonth(e, viewingKey)) inMonth++;
+      if (isSideJobEntryInWorkMonth(e, viewingKey)) inMonth++;
       if (!e.collected) pending++;
     }
     return { month: inMonth, pending, all: sideJobEntries.length };
@@ -200,16 +257,16 @@ export function SideJobsSection({
 
   const visibleEntries = useMemo(() => {
     const filtered = sideJobEntries.filter((e) => {
-      if (filter === 'month') return isSideJobEntryInPayMonth(e, viewingKey);
+      if (filter === 'month') return isSideJobEntryInWorkMonth(e, viewingKey);
       if (filter === 'pending') return !e.collected;
       return true;
     });
     return [...filtered].sort((a, b) => {
-      const payCmp = getEffectiveSideJobPayDate(b).localeCompare(
-        getEffectiveSideJobPayDate(a),
+      const workCmp = getEffectiveSideJobWorkDate(b).localeCompare(
+        getEffectiveSideJobWorkDate(a),
       );
-      if (payCmp !== 0) return payCmp;
-      return (b.entryDate || '').localeCompare(a.entryDate || '');
+      if (workCmp !== 0) return workCmp;
+      return getEffectiveSideJobPayDate(b).localeCompare(getEffectiveSideJobPayDate(a));
     });
   }, [sideJobEntries, filter, viewingKey]);
 
@@ -372,7 +429,16 @@ export function SideJobsSection({
     resetJobForm();
   };
 
-  const createWavePreview = getSideJobWave(sjExpectedPayDate || sjEntryDate);
+  const createEffPayDate = sjExpectedPayDate || sjEntryDate;
+  const createWavePreview = getSideJobWave(createEffPayDate);
+  const createWaveLabel = formatWaveBadgeLabel(sjEntryDate, createEffPayDate);
+  const createPeriodIndex = getSideJobSalaryPeriodIndex(
+    { entryDate: sjEntryDate, expectedPayDate: sjExpectedPayDate || null },
+    payPeriod,
+  );
+  const createPeriodLabel = formatSalaryPeriodBadge(createPeriodIndex, payPeriod);
+  const q1WorkTotal = monthSummary.byPeriod[1]?.profileCurrency.total ?? 0;
+  const q2WorkTotal = monthSummary.byPeriod[2]?.profileCurrency.total ?? 0;
 
   return (
     <section
@@ -408,6 +474,14 @@ export function SideJobsSection({
           {monthSummary.profileCurrency.pending > 0 && (
             <span className="text-amber-300 font-medium">
               · {es.salary.sideJobPendingLabel}: {fmt(monthSummary.profileCurrency.pending)}
+            </span>
+          )}
+          {payPeriod === 'biweekly' && (q1WorkTotal > 0 || q2WorkTotal > 0) && (
+            <span className="text-[10px] text-[#94A3B8]">
+              ·{' '}
+              {q1WorkTotal > 0 && `1ª Q: ${fmt(q1WorkTotal)}`}
+              {q1WorkTotal > 0 && q2WorkTotal > 0 && ' · '}
+              {q2WorkTotal > 0 && `2ª Q: ${fmt(q2WorkTotal)}`}
             </span>
           )}
           {monthSummary.foreignCurrencies.map((fx) => (
@@ -519,15 +593,25 @@ export function SideJobsSection({
                 : 'bg-emerald-500/15 text-emerald-300'
             }`}
           >
-            {createWavePreview === 1 ? es.salary.sideJobWave1Badge : es.salary.sideJobWave2Badge}
+            {createWaveLabel}
           </span>
-          <div className="flex items-center gap-1">
+          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
+            {createPeriodLabel}
+          </span>
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setSjExpectedPayDate(getTodayLocalIso())}
               className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
             >
               {es.salary.sideJobPresetToday}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSjExpectedPayDate(getPreset1stThisMonth(sjEntryDate))}
+              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+            >
+              {es.salary.sideJobPreset1stThis}
             </button>
             <button
               type="button"
@@ -587,6 +671,9 @@ export function SideJobsSection({
             const parentJob = jobById.get(entry.sideJobId);
             const effPayDate = getEffectiveSideJobPayDate(entry);
             const wave = getSideJobWave(entry);
+            const waveLabel = formatWaveBadgeLabel(entry.entryDate, effPayDate);
+            const periodIndex = getSideJobSalaryPeriodIndex(entry, payPeriod);
+            const periodBadgeLabel = formatSalaryPeriodBadge(periodIndex, payPeriod);
             const isEditing = editingEntryId === entry.id;
 
             if (isEditing) {
@@ -692,6 +779,20 @@ export function SideJobsSection({
                     </label>
                     <button
                       type="button"
+                      onClick={() => setEditExpectedPayDate(getTodayLocalIso())}
+                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                    >
+                      {es.salary.sideJobPresetToday}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditExpectedPayDate(getPreset1stThisMonth(editEntryDate))}
+                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                    >
+                      {es.salary.sideJobPreset1stThis}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setEditExpectedPayDate(getPreset16th(editEntryDate))}
                       className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
                     >
@@ -768,7 +869,10 @@ export function SideJobsSection({
                           : 'bg-emerald-500/15 text-emerald-300'
                       }`}
                     >
-                      {wave === 1 ? es.salary.sideJobWave1Badge : es.salary.sideJobWave2Badge}
+                      {waveLabel}
+                    </span>
+                    <span className="rounded bg-violet-500/15 px-1 text-[9px] font-medium text-violet-300">
+                      {periodBadgeLabel}
                     </span>
                   </div>
                 </div>

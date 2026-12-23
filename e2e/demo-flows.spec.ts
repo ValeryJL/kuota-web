@@ -101,7 +101,7 @@ test('changes month and hides a current-month installment in the next month', as
   await expect(page.getByText('Notebook (6 cuotas)', { exact: true })).toBeVisible();
 });
 
-test('creates a configurable side job, computes payday wave, edits and collects entry', async ({ page }) => {
+test('creates a configurable side job, computes payday wave, keeps next-month payday in current work month, and updates salary summary', async ({ page }) => {
   await enterDemo(page);
   await goTo(page, 'Sueldo');
 
@@ -115,16 +115,27 @@ test('creates a configurable side job, computes payday wave, edits and collects 
 
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const sideJobsCard = page.getByRole('region', { name: /trabajos aparte/i });
+  const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const nextYm = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, '0')}`;
+  const shortMonths = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const nextMonthAbbr = shortMonths[nextMonthDate.getMonth()];
+  const sideJobsCard = page.getByRole('region', { name: /trabajos extras/i });
+
+  // Verify the 1st-of-this-month preset works alongside existing presets
+  await sideJobsCard.locator('input[type="date"]').nth(0).fill(`${ym}-10`);
+  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${ym}-16`);
+  await sideJobsCard.getByRole('button', { name: '1.º este mes', exact: true }).click();
+  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${ym}-01`);
+  await sideJobsCard.getByRole('button', { name: '16 este mes', exact: true }).click();
+  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${ym}-16`);
 
   await sideJobsCard.getByPlaceholder('Descripción / trabajo...').fill('Sprint 1');
   await sideJobsCard.getByPlaceholder('Monto').fill('45000');
-  await sideJobsCard.locator('input[type="date"]').nth(0).fill(`${ym}-10`);
-  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${ym}-16`);
   await sideJobsCard.getByTitle('Registrar ingreso aparte').click();
 
   await expect(sideJobsCard.getByText('Sprint 1', { exact: true })).toBeVisible();
   await expect(sideJobsCard.getByText('Ola 2', { exact: true }).last()).toBeVisible();
+  await expect(sideJobsCard.getByText('1ª Q', { exact: true }).last()).toBeVisible();
 
   await sideJobsCard.getByTitle('Editar').first().click();
   await sideJobsCard.getByPlaceholder('Descripción', { exact: true }).fill('Sprint 1 editado');
@@ -133,4 +144,31 @@ test('creates a configurable side job, computes payday wave, edits and collects 
 
   await sideJobsCard.getByRole('button', { name: 'Cobrar', exact: true }).click();
   await expect(sideJobsCard.getByRole('button', { name: 'Cobrado ✓', exact: true })).toBeVisible();
+
+  const q1Card = page.locator('aside > div').filter({ hasText: '1ª Quincena (1–15)' }).first();
+  const q2Card = page.locator('aside > div').filter({ hasText: '2ª Quincena (16–fin)' }).first();
+  const q2InvoiceBefore = await q2Card.getByText('Total a facturar').locator('..').textContent();
+
+  // Add a late-month entry paid on the 1st of next month: must remain in current work month & update 2ª Quincena + Total del mes
+  await sideJobsCard.getByPlaceholder('Descripción / trabajo...').fill('Sprint 2 cierre');
+  await sideJobsCard.getByPlaceholder('Monto').fill('60000');
+  await sideJobsCard.locator('input[type="date"]').nth(0).fill(`${ym}-23`);
+  await sideJobsCard.getByRole('button', { name: '1.º próx. mes', exact: true }).click();
+  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${nextYm}-01`);
+  await sideJobsCard.getByTitle('Registrar ingreso aparte').click();
+
+  await expect(sideJobsCard.getByText('Sprint 2 cierre', { exact: true })).toBeVisible();
+  await expect(sideJobsCard.getByText(`Ola 1 ${nextMonthAbbr}`, { exact: true }).last()).toBeVisible();
+  await expect(sideJobsCard.getByText('2ª Q', { exact: true }).last()).toBeVisible();
+  await expect(sideJobsCard.getByRole('button', { name: 'Este mes (2)' })).toBeVisible();
+
+  // Verify quincena cards and bottom monthly summary integrate extras without altering Total a facturar
+  const q2InvoiceAfter = await q2Card.getByText('Total a facturar').locator('..').textContent();
+  expect(q2InvoiceAfter).toBe(q2InvoiceBefore);
+  await expect(q1Card.getByText('Total quincena con extras')).toBeVisible();
+  await expect(q2Card.getByText('Total quincena con extras')).toBeVisible();
+
+  const monthSummary = page.getByRole('region', { name: 'Total del mes' });
+  await expect(monthSummary.getByText('Trabajos extras')).toBeVisible();
+  await expect(monthSummary.getByText('Total del mes (con extras)')).toBeVisible();
 });

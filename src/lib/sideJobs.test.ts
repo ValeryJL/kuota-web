@@ -4,14 +4,18 @@ import {
   computeExpectedPayDate,
   DEFAULT_SIDE_JOB_NAME,
   getEffectiveSideJobPayDate,
+  getEffectiveSideJobWorkDate,
+  getSideJobSalaryPeriodIndex,
   getSideJobWave,
   isSideJobEntryInPayMonth,
+  isSideJobEntryInWorkMonth,
   isValidUuid,
   resolveSideJobId,
   sanitizeCachedSideJobEntries,
   sanitizeCachedSideJobs,
   submitSideJobEntry,
   summarizeSideJobsForMonth,
+  summarizeSideJobsForWorkMonth,
   type InFlightDefaultSideJob,
   type InFlightRef,
   type NewSideJobEntryInput,
@@ -610,5 +614,223 @@ describe('side job wave routing, pay month attribution, and multi-currency summa
       currency: 'ARS',
       isActive: true,
     });
+  });
+});
+
+describe('work month attribution, salary period mapping, and work month summary', () => {
+  it('groups entries by work month (entryDate with fallback to expectedPayDate) independently of pay month', () => {
+    const decWorkedPaidJan: SideJobEntryRecord = {
+      id: UUID_1,
+      sideJobId: UUID_5,
+      description: 'Late Dec work paid Jan 1',
+      rateType: 'fixed',
+      hours: 0,
+      hourlyRate: 0,
+      amount: 80000,
+      currency: 'ARS',
+      collected: false,
+      collectedAt: null,
+      entryDate: '2026-12-23',
+      expectedPayDate: '2027-01-01',
+      notes: '',
+    };
+
+    expect(getEffectiveSideJobWorkDate(decWorkedPaidJan)).toBe('2026-12-23');
+    expect(isSideJobEntryInWorkMonth(decWorkedPaidJan, '2026-12')).toBe(true);
+    expect(isSideJobEntryInWorkMonth(decWorkedPaidJan, '2027-01')).toBe(false);
+    // Pay month still attributes cashflow to January (Wave 1)
+    expect(isSideJobEntryInPayMonth(decWorkedPaidJan, '2027-01')).toBe(true);
+    expect(isSideJobEntryInPayMonth(decWorkedPaidJan, '2026-12')).toBe(false);
+
+    // Fallback to expectedPayDate when entryDate is empty
+    expect(
+      isSideJobEntryInWorkMonth({ entryDate: '', expectedPayDate: '2026-12-16' }, '2026-12'),
+    ).toBe(true);
+    expect(isSideJobEntryInWorkMonth({ entryDate: '', expectedPayDate: null }, '2026-12')).toBe(
+      false,
+    );
+  });
+
+  it('maps side-job entries to the right salary period across biweekly, weekly, and monthly modes', () => {
+    // Biweekly: Dec 23 paid Jan 1 -> Dec 2ª Quincena
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-23', expectedPayDate: '2027-01-01' },
+        'biweekly',
+      ),
+    ).toBe(2);
+
+    // Biweekly: Dec work paid Dec 1 (same month, day <= 15) -> Dec 1ª Quincena
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-20', expectedPayDate: '2026-12-01' },
+        'biweekly',
+      ),
+    ).toBe(1);
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-03', expectedPayDate: '2026-12-01' },
+        'biweekly',
+      ),
+    ).toBe(1);
+
+    // Biweekly: Dec 10 paid Dec 16 -> Dec 1ª Quincena
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-10', expectedPayDate: '2026-12-16' },
+        'biweekly',
+      ),
+    ).toBe(1);
+
+    // Biweekly: Dec 18 paid Dec 20 (same month, day > 15) -> falls back to entryDay (18 -> 2ª Q)
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-18', expectedPayDate: '2026-12-20' },
+        'biweekly',
+      ),
+    ).toBe(2);
+
+    // Biweekly: missing expectedPayDate falls back to entryDate day
+    expect(
+      getSideJobSalaryPeriodIndex({ entryDate: '2026-12-25', expectedPayDate: null }, 'biweekly'),
+    ).toBe(2);
+
+    // Weekly: maps strictly by entryDate day
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-10', expectedPayDate: '2026-12-16' },
+        'weekly',
+      ),
+    ).toBe(2);
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-23', expectedPayDate: '2027-01-01' },
+        'weekly',
+      ),
+    ).toBe(4);
+
+    // Monthly: always Period 1
+    expect(
+      getSideJobSalaryPeriodIndex(
+        { entryDate: '2026-12-23', expectedPayDate: '2027-01-01' },
+        'monthly',
+      ),
+    ).toBe(1);
+  });
+
+  it('summarizes work month entries by currency, collected/pending, wave, and salary period', () => {
+    const entries: SideJobEntryRecord[] = [
+      {
+        id: UUID_1,
+        sideJobId: UUID_5,
+        description: 'Dec 10 paid Dec 16 (Q1, Wave 2)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 50000,
+        currency: 'ARS',
+        collected: true,
+        collectedAt: '2026-12-16T10:00:00Z',
+        entryDate: '2026-12-10',
+        expectedPayDate: '2026-12-16',
+        notes: '',
+      },
+      {
+        id: UUID_2,
+        sideJobId: UUID_5,
+        description: 'Dec 18 paid Dec 1 (Q1, Wave 1)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 20000,
+        currency: 'ARS',
+        collected: false,
+        collectedAt: null,
+        entryDate: '2026-12-18',
+        expectedPayDate: '2026-12-01',
+        notes: '',
+      },
+      {
+        id: UUID_3,
+        sideJobId: UUID_5,
+        description: 'Dec 23 paid Jan 1 (Q2, Wave 1 next month)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 75000,
+        currency: 'ARS',
+        collected: false,
+        collectedAt: null,
+        entryDate: '2026-12-23',
+        expectedPayDate: '2027-01-01',
+        notes: '',
+      },
+      {
+        id: UUID_4,
+        sideJobId: UUID_5,
+        description: 'Dec 24 USD paid Jan 1 (Q2, USD)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 200,
+        currency: 'USD',
+        collected: true,
+        collectedAt: '2027-01-01T12:00:00Z',
+        entryDate: '2026-12-24',
+        expectedPayDate: '2027-01-01',
+        notes: '',
+      },
+      {
+        id: '66666666-6666-4666-8666-666666666666',
+        sideJobId: UUID_5,
+        description: 'Nov 25 paid Dec 1 (excluded from Dec work month)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 999999,
+        currency: 'ARS',
+        collected: true,
+        collectedAt: '2026-12-01T12:00:00Z',
+        entryDate: '2026-11-25',
+        expectedPayDate: '2026-12-01',
+        notes: '',
+      },
+    ];
+
+    const summary = summarizeSideJobsForWorkMonth(entries, '2026-12', 'ARS', 'biweekly');
+
+    // Overall work month totals exclude Nov 25 entry and include Dec 23 paid Jan 1
+    expect(summary.profileCurrency.collected).toBe(50000);
+    expect(summary.profileCurrency.collectedWave2).toBe(50000);
+    expect(summary.profileCurrency.pending).toBe(95000);
+    expect(summary.profileCurrency.pendingWave1).toBe(95000);
+    expect(summary.profileCurrency.total).toBe(145000);
+
+    // Period 1 (1ª Quincena): Dec 10 paid Dec 16 (50k collected) + Dec 18 paid Dec 1 (20k pending)
+    expect(summary.byPeriod[1]?.profileCurrency).toMatchObject({
+      collected: 50000,
+      pending: 20000,
+      total: 70000,
+    });
+    expect(summary.byPeriod[1]?.foreignCurrencies).toHaveLength(0);
+
+    // Period 2 (2ª Quincena): Dec 23 paid Jan 1 (75k pending) + Dec 24 USD (200 collected)
+    expect(summary.byPeriod[2]?.profileCurrency).toMatchObject({
+      collected: 0,
+      pending: 75000,
+      total: 75000,
+    });
+    expect(summary.byPeriod[2]?.foreignCurrencies).toHaveLength(1);
+    expect(summary.byPeriod[2]?.foreignCurrencies[0]).toMatchObject({
+      currency: 'USD',
+      collected: 200,
+      pending: 0,
+      total: 200,
+    });
+
+    // Monthly mode folds all December work-month entries into Period 1
+    const monthlySummary = summarizeSideJobsForWorkMonth(entries, '2026-12', 'ARS', 'monthly');
+    expect(monthlySummary.byPeriod[1]?.profileCurrency.total).toBe(145000);
+    expect(monthlySummary.byPeriod[2]).toBeUndefined();
   });
 });
