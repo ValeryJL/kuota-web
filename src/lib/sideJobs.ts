@@ -232,6 +232,8 @@ export interface CurrencySideJobTotals {
   collectedWave2: number;
   pendingWave1: number;
   pendingWave2: number;
+  wave1Total: number;
+  wave2Total: number;
   total: number;
 }
 
@@ -253,6 +255,8 @@ function createEmptyCurrencyTotals(): CurrencySideJobTotals {
     collectedWave2: 0,
     pendingWave1: 0,
     pendingWave2: 0,
+    wave1Total: 0,
+    wave2Total: 0,
     total: 0,
   };
 }
@@ -267,6 +271,11 @@ function aggregateSideJobEntries(
     const cur = entry.currency || profileCurrency || 'ARS';
     const bucket = byCurrency[cur] ?? createEmptyCurrencyTotals();
     const wave = getSideJobWave(entry);
+    if (wave === 1) {
+      bucket.wave1Total += entry.amount;
+    } else {
+      bucket.wave2Total += entry.amount;
+    }
     if (entry.collected) {
       bucket.collected += entry.amount;
       if (wave === 1) {

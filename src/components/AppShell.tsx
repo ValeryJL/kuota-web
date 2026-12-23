@@ -361,10 +361,11 @@ export function AppShell({
     [state.sideJobEntries, monthKey, state.profile.currency],
   );
 
-  // Compute own monthly salary income:
+  // Compute own monthly salary income (includes collected + pending side jobs for the pay month,
+  // matching how Q1/Q2 salary is counted even before invoicing):
   // When payPeriod === 'monthly', month M's available salary comes from month M-1 (invoiced/collected in arrears).
   const ownMonthlyIncome = useMemo(() => {
-    const collectedSideJobsTotal = sideJobsMonthSummary.profileCurrency.collected;
+    const sideJobsTotal = sideJobsMonthSummary.profileCurrency.total;
 
     const isMonthlyArrears = state.profile.payPeriod === 'monthly';
     const prevYM = getPreviousYearMonth(year, month);
@@ -375,7 +376,7 @@ export function AppShell({
     const targetSettlements = state.salaryPeriodsByMonth[targetKey] ?? [];
 
     if (!state.profile.salaryEnabled) {
-      return collectedSideJobsTotal;
+      return sideJobsTotal;
     }
     const hasRealWallet = targetSettlements.some((s) => s.invoiced);
     if (hasRealWallet) {
@@ -383,7 +384,7 @@ export function AppShell({
         (acc, s) => acc + (s.invoiced ? (s.invoicedAmount ?? 0) : 0),
         0,
       );
-      return walletSalary + collectedSideJobsTotal;
+      return walletSalary + sideJobsTotal;
     }
     const totalHours = targetEntries.reduce((acc, w) => acc + w.hours, 0);
     const activeItems = state.incomeItems.filter((ii) =>
@@ -393,12 +394,12 @@ export function AppShell({
       totalHours,
       state.profile.defaultHourlyRate,
       activeItems,
-      collectedSideJobsTotal,
+      sideJobsTotal,
     ).grandTotal;
   }, [
     year,
     month,
-    sideJobsMonthSummary.profileCurrency.collected,
+    sideJobsMonthSummary.profileCurrency.total,
     state.profile.salaryEnabled,
     state.profile.payPeriod,
     state.workEntriesByMonth,
@@ -413,9 +414,9 @@ export function AppShell({
     ownPrevMonthQ2Income,
     ownCurrentMonthQ1Income,
     ownCurrentMonthQ2Income,
-    ownCollectedSideJobsTotal,
-    ownCollectedSideJobsWave1,
-    ownCollectedSideJobsWave2,
+    ownSideJobsTotal,
+    ownSideJobsWave1,
+    ownSideJobsWave2,
     prevMonthQ2Income,
     currentMonthQ1Income,
     currentMonthQ2Income,
@@ -470,37 +471,37 @@ export function AppShell({
           ? 4
           : 2;
 
-    const collectedSideJobsTotal = sideJobsMonthSummary.profileCurrency.collected;
-    const collectedSideJobsWave1 = sideJobsMonthSummary.profileCurrency.collectedWave1;
-    const collectedSideJobsWave2 = sideJobsMonthSummary.profileCurrency.collectedWave2;
+    const sideJobsTotal = sideJobsMonthSummary.profileCurrency.total;
+    const sideJobsWave1 = sideJobsMonthSummary.profileCurrency.wave1Total;
+    const sideJobsWave2 = sideJobsMonthSummary.profileCurrency.wave2Total;
 
     const ownPrevQ2 = getPeriodIncome(prevYear, prevMonth, lastPeriodIdx);
     const ownQ1 = state.profile.payPeriod === 'monthly' ? 0 : getPeriodIncome(year, month, 1);
     const ownQ2 = state.profile.payPeriod === 'monthly' ? 0 : getPeriodIncome(year, month, 2);
 
-    const w1Extras = collectedSideJobsWave1 + state.sharedExtrasWave1Income;
-    const w2Extras = collectedSideJobsWave2 + state.sharedExtrasWave2Income;
+    const w1Extras = sideJobsWave1 + state.sharedExtrasWave1Income;
+    const w2Extras = sideJobsWave2 + state.sharedExtrasWave2Income;
 
     return {
       ownPrevMonthQ2Income: ownPrevQ2,
       ownCurrentMonthQ1Income: ownQ1,
       ownCurrentMonthQ2Income: ownQ2,
-      ownCollectedSideJobsTotal: collectedSideJobsTotal,
-      ownCollectedSideJobsWave1: collectedSideJobsWave1,
-      ownCollectedSideJobsWave2: collectedSideJobsWave2,
+      ownSideJobsTotal: sideJobsTotal,
+      ownSideJobsWave1: sideJobsWave1,
+      ownSideJobsWave2: sideJobsWave2,
       prevMonthQ2Income: ownPrevQ2 + state.sharedPrevMonthQ2Income,
       currentMonthQ1Income: ownQ1 + state.sharedCurrentMonthQ1Income,
       currentMonthQ2Income: ownQ2 + state.sharedCurrentMonthQ2Income,
-      extrasAndSharedIncome: collectedSideJobsTotal + state.sharedExtrasIncome,
+      extrasAndSharedIncome: sideJobsTotal + state.sharedExtrasIncome,
       wave1ExtrasIncome: w1Extras,
       wave2ExtrasIncome: w2Extras,
     };
   }, [
     year,
     month,
-    sideJobsMonthSummary.profileCurrency.collected,
-    sideJobsMonthSummary.profileCurrency.collectedWave1,
-    sideJobsMonthSummary.profileCurrency.collectedWave2,
+    sideJobsMonthSummary.profileCurrency.total,
+    sideJobsMonthSummary.profileCurrency.wave1Total,
+    sideJobsMonthSummary.profileCurrency.wave2Total,
     state.salaryPeriodsByMonth,
     state.workEntriesByMonth,
     state.profile.salaryEnabled,
@@ -519,8 +520,8 @@ export function AppShell({
     state.sharedExtrasWave2Income,
   ]);
 
-  // Sync own monthly income to monthly_balances so shared space partners can see it
-  // Also syncs when salaryEnabled is false as long as collected side jobs > 0.
+  // Sync own monthly income to monthly_balances so shared space partners can see it.
+  // Also syncs when salaryEnabled is false as long as side jobs total > 0.
   useEffect(() => {
     if (isDemo || !supabase) return;
     const sharedSpace = state.spaces.find((s) => s.spaceType !== 'personal');
@@ -530,7 +531,7 @@ export function AppShell({
       if (!uid || !supabase) return;
       const shouldSyncBalance =
         (state.profile.salaryEnabled && ownMonthlyIncome > 0) ||
-        ownCollectedSideJobsTotal > 0;
+        ownSideJobsTotal > 0;
       if (!shouldSyncBalance) {
         supabase
           .from('monthly_balances')
@@ -551,9 +552,9 @@ export function AppShell({
             expected_salary: ownMonthlyIncome,
             q1_income: ownCurrentMonthQ1Income,
             q2_income: ownCurrentMonthQ2Income,
-            extras_income: ownCollectedSideJobsTotal,
-            extras_wave1_income: ownCollectedSideJobsWave1,
-            extras_wave2_income: ownCollectedSideJobsWave2,
+            extras_income: ownSideJobsTotal,
+            extras_wave1_income: ownSideJobsWave1,
+            extras_wave2_income: ownSideJobsWave2,
             space_id: sharedSpace.id,
           },
           { onConflict: 'user_id,year,month' },
@@ -565,9 +566,9 @@ export function AppShell({
     ownMonthlyIncome,
     ownCurrentMonthQ1Income,
     ownCurrentMonthQ2Income,
-    ownCollectedSideJobsTotal,
-    ownCollectedSideJobsWave1,
-    ownCollectedSideJobsWave2,
+    ownSideJobsTotal,
+    ownSideJobsWave1,
+    ownSideJobsWave2,
     state.profile.salaryEnabled,
     state.spaces,
     year,
@@ -1431,8 +1432,8 @@ export function AppShell({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
-        <div className="mx-auto max-w-7xl space-y-4">
+      <main className="flex-1 min-w-0 p-3 sm:p-6 overflow-y-auto">
+        <div className="mx-auto max-w-7xl min-w-0 space-y-4">
           {/* Month / Year selector */}
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#171B24] px-4 py-2.5">
             <button
@@ -1499,6 +1500,8 @@ export function AppShell({
               wave1ExtrasIncome={wave1ExtrasIncome}
               wave2ExtrasIncome={wave2ExtrasIncome}
               pendingSideJobsTotal={sideJobsMonthSummary.profileCurrency.pending}
+              pendingWave1SideJobs={sideJobsMonthSummary.profileCurrency.pendingWave1}
+              pendingWave2SideJobs={sideJobsMonthSummary.profileCurrency.pendingWave2}
               foreignSideJobsSummary={sideJobsMonthSummary.foreignCurrencies}
               computedPreviousRemainder={0}
               carryOverOverride={state.profile.carryOverOverride}
@@ -1513,9 +1516,10 @@ export function AppShell({
                 prevMonthQ2: ownPrevMonthQ2Income,
                 currentMonthQ1: ownCurrentMonthQ1Income,
                 currentMonthQ2: ownCurrentMonthQ2Income,
-                extras: ownCollectedSideJobsTotal,
-                extrasWave1: ownCollectedSideJobsWave1,
-                extrasWave2: ownCollectedSideJobsWave2,
+                extras: ownSideJobsTotal,
+                extrasWave1: ownSideJobsWave1,
+                extrasWave2: ownSideJobsWave2,
+                extrasPending: sideJobsMonthSummary.profileCurrency.pending,
               }}
               sharedSalaryBreakdown={state.sharedSalaryBreakdown}
             />

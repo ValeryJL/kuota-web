@@ -586,7 +586,10 @@ describe('side job wave routing, pay month attribution, and multi-currency summa
     expect(summary.profileCurrency.collectedWave1).toBe(40000);
     expect(summary.profileCurrency.collectedWave2).toBe(60000);
     expect(summary.profileCurrency.pending).toBe(25000);
+    expect(summary.profileCurrency.pendingWave1).toBe(0);
     expect(summary.profileCurrency.pendingWave2).toBe(25000);
+    expect(summary.profileCurrency.wave1Total).toBe(40000);
+    expect(summary.profileCurrency.wave2Total).toBe(85000);
     expect(summary.profileCurrency.total).toBe(125000);
 
     expect(summary.foreignCurrencies).toHaveLength(1);
@@ -596,6 +599,8 @@ describe('side job wave routing, pay month attribution, and multi-currency summa
       collectedWave1: 300,
       pending: 150,
       pendingWave2: 150,
+      wave1Total: 300,
+      wave2Total: 150,
       total: 450,
     });
   });
@@ -804,6 +809,8 @@ describe('work month attribution, salary period mapping, and work month summary'
     expect(summary.profileCurrency.collectedWave2).toBe(50000);
     expect(summary.profileCurrency.pending).toBe(95000);
     expect(summary.profileCurrency.pendingWave1).toBe(95000);
+    expect(summary.profileCurrency.wave1Total).toBe(95000);
+    expect(summary.profileCurrency.wave2Total).toBe(50000);
     expect(summary.profileCurrency.total).toBe(145000);
 
     // Period 1 (1ª Quincena): Dec 10 paid Dec 16 (50k collected) + Dec 18 paid Dec 1 (20k pending)
