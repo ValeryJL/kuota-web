@@ -8,6 +8,7 @@ import {
   sortCardsByDueDate,
 } from '../lib/calculations';
 import type { CardRecord, PaymentDateConfig, SharedSalaryBreakdownItem } from '../lib/kuotaStore';
+import type { CurrencySideJobTotals } from '../lib/sideJobs';
 import type { AccentTheme } from '../lib/theme';
 
 export interface DashboardCardTotals {
@@ -36,6 +37,10 @@ interface DashboardViewProps {
   currentMonthQ1Income: number;
   currentMonthQ2Income: number;
   extrasAndSharedIncome: number;
+  wave1ExtrasIncome?: number;
+  wave2ExtrasIncome?: number;
+  pendingSideJobsTotal?: number;
+  foreignSideJobsSummary?: Array<{ currency: string } & CurrencySideJobTotals>;
   computedPreviousRemainder: number;
   carryOverOverride: number | null;
   onSetCarryOverOverride: (val: number | null) => void;
@@ -50,6 +55,8 @@ interface DashboardViewProps {
     currentMonthQ1: number;
     currentMonthQ2: number;
     extras: number;
+    extrasWave1?: number;
+    extrasWave2?: number;
   };
   sharedSalaryBreakdown?: SharedSalaryBreakdownItem[];
 }
@@ -64,6 +71,10 @@ export function DashboardView({
   currentMonthQ1Income,
   currentMonthQ2Income,
   extrasAndSharedIncome,
+  wave1ExtrasIncome = 0,
+  wave2ExtrasIncome,
+  pendingSideJobsTotal = 0,
+  foreignSideJobsSummary = [],
   computedPreviousRemainder,
   carryOverOverride,
   onSetCarryOverOverride,
@@ -79,18 +90,22 @@ export function DashboardView({
   const [carryOverInput, setCarryOverInput] = useState('');
   const [showIncomeModal, setShowIncomeModal] = useState(false);
 
-  const fmt = (v: number) => formatCurrency(v, currency, currencyFormat);
+  const fmt = (v: number, cur = currency) => formatCurrency(v, cur, currencyFormat);
+
+  const effectiveWave1Extras = wave1ExtrasIncome;
+  const effectiveWave2Extras = wave2ExtrasIncome ?? extrasAndSharedIncome - effectiveWave1Extras;
+  const totalExtrasIncome = effectiveWave1Extras + effectiveWave2Extras;
 
   const effectivePreviousRemainder = carryOverOverride ?? computedPreviousRemainder;
   const availableWithoutQ2 =
-    prevMonthQ2Income + currentMonthQ1Income + effectivePreviousRemainder + extrasAndSharedIncome;
+    prevMonthQ2Income + currentMonthQ1Income + effectivePreviousRemainder + totalExtrasIncome;
 
   const totalToPay = cardTotals.reduce((acc, c) => acc + c.total, 0) + fixedNoCardTotal;
   const totalPaid = cardTotals.reduce((acc, c) => acc + c.paid, 0) + fixedNoCardPaid;
   const pendingToPay = totalToPay - totalPaid;
 
   const availableRemainder = calculateExpectedRemainder(
-    prevMonthQ2Income + currentMonthQ1Income + extrasAndSharedIncome,
+    prevMonthQ2Income + currentMonthQ1Income + totalExtrasIncome,
     effectivePreviousRemainder,
     totalToPay,
   );
@@ -136,7 +151,7 @@ export function DashboardView({
   const wave1Pending =
     wave1Cards.reduce((acc, ct) => acc + (ct.total - ct.paid), 0) +
     (wave1NoCardTotal - wave1NoCardPaid);
-  const wave1Income = prevMonthQ2Income + effectivePreviousRemainder;
+  const wave1Income = prevMonthQ2Income + effectivePreviousRemainder + effectiveWave1Extras;
   const wave1PostBalance = wave1Income - wave1Total;
 
   const wave2Total =
@@ -144,7 +159,7 @@ export function DashboardView({
   const wave2Pending =
     wave2Cards.reduce((acc, ct) => acc + (ct.total - ct.paid), 0) +
     (wave2NoCardTotal - wave2NoCardPaid);
-  const wave2Available = wave1PostBalance + currentMonthQ1Income + extrasAndSharedIncome;
+  const wave2Available = wave1PostBalance + currentMonthQ1Income + effectiveWave2Extras;
   const wave2EndBalance = wave2Available - wave2Total;
 
   const unassignedTotal = unassignedCards.reduce((acc, ct) => acc + ct.total, 0);
@@ -184,11 +199,26 @@ export function DashboardView({
           <p className="mt-1 text-[11px] text-[#64748B]">
             Q2 ant.: {fmt(prevMonthQ2Income)} · Q1 act.: {fmt(currentMonthQ1Income)}
           </p>
-          {extrasAndSharedIncome > 0 && (
+          {totalExtrasIncome > 0 && (
             <p className="text-[11px] text-[#64748B]">
-              Extras / compartido: {fmt(extrasAndSharedIncome)}
+              Extras cobrados: {fmt(totalExtrasIncome)}
+              {effectiveWave1Extras > 0 && effectiveWave2Extras > 0
+                ? ` (O1: ${fmt(effectiveWave1Extras)} · O2: ${fmt(effectiveWave2Extras)})`
+                : ''}
             </p>
           )}
+          {pendingSideJobsTotal > 0 && (
+            <p className="text-[11px] text-amber-300/90">
+              Pendiente de cobro: {fmt(pendingSideJobsTotal)}
+            </p>
+          )}
+          {foreignSideJobsSummary.map((fx) => (
+            <p key={fx.currency} className="text-[11px] text-sky-300/90">
+              {fx.currency}: {fx.collected > 0 ? `Cobrado ${fmt(fx.collected, fx.currency)}` : ''}
+              {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
+              {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
+            </p>
+          ))}
         </div>
 
         <div className="rounded-xl border border-white/10 bg-[#171B24] p-4">
@@ -296,6 +326,11 @@ export function DashboardView({
             <div>
               <p className="text-[#64748B]">Disponible</p>
               <p className="mt-0.5 font-semibold text-emerald-300">{fmt(wave1Income)}</p>
+              {effectiveWave1Extras > 0 && (
+                <p className="text-[10px] text-[#94A3B8]">
+                  Extras Ola 1: {fmt(effectiveWave1Extras)}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[#64748B]">A pagar</p>
@@ -385,6 +420,7 @@ export function DashboardView({
               <p className="mt-0.5 font-semibold text-emerald-300">{fmt(wave2Available)}</p>
               <p className="text-[10px] text-[#94A3B8]">
                 Q1: {fmt(currentMonthQ1Income)} {wave1PostBalance >= 0 ? '+' : '−'} {fmt(Math.abs(wave1PostBalance))}
+                {effectiveWave2Extras > 0 ? ` + Ext. ${fmt(effectiveWave2Extras)}` : ''}
               </p>
             </div>
             <div>
@@ -572,7 +608,17 @@ export function DashboardView({
                       </div>
                       {member.extras > 0 && (
                         <div className="flex justify-between">
-                          <span>Extras:</span>
+                          <span>
+                            Extras
+                            {(member.extrasWave1 ?? 0) > 0 && (member.extrasWave2 ?? 0) > 0
+                              ? ' (O1/O2)'
+                              : (member.extrasWave1 ?? 0) > 0
+                                ? ' (Ola 1)'
+                                : (member.extrasWave2 ?? 0) > 0
+                                  ? ' (Ola 2)'
+                                  : ''}
+                            :
+                          </span>
                           <span className="text-[#E2E8F0]">{fmt(member.extras)}</span>
                         </div>
                       )}

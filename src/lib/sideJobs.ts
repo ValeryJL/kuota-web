@@ -1,13 +1,19 @@
-import type { SideJobEntryRecord, SideJobRecord } from './kuotaStore';
+import type { SideJobEntryRecord, SideJobPayFrequency, SideJobRecord } from './kuotaStore';
 
-export type NewSideJobEntryInput = Omit<SideJobEntryRecord, 'id' | 'sideJobId'> & {
+export type NewSideJobEntryInput = Omit<
+  SideJobEntryRecord,
+  'id' | 'sideJobId' | 'expectedPayDate'
+> & {
   sideJobId?: string;
+  expectedPayDate?: string | null;
 };
 
 export const DEFAULT_SIDE_JOB_NAME = 'Trabajos aparte';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isValidUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value);
@@ -20,6 +26,221 @@ export function createDefaultSideJobRecord(id: string): SideJobRecord {
     client: '',
     rateType: 'fixed',
     defaultRate: 0,
+    payFrequency: 'per_entry',
+    payDay1: null,
+    payDay2: null,
+    payWeekday: null,
+    payInArrears: true,
+    currency: 'ARS',
+    isActive: true,
+  };
+}
+
+function parseIsoDate(iso: string): { year: number; month: number; day: number } | null {
+  const match = ISO_DATE_PATTERN.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const maxDay = getDaysInMonth(year, month);
+  if (day > maxDay) return null;
+  return { year, month, day };
+}
+
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
+function clampDay(year: number, month: number, day: number): number {
+  const maxDay = getDaysInMonth(year, month);
+  return Math.min(Math.max(1, Math.trunc(day)), maxDay);
+}
+
+function formatIsoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getNextYearMonth(year: number, month: number): { year: number; month: number } {
+  return month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
+}
+
+/**
+ * Computes the expected pay date (`YYYY-MM-DD`) for a side-job entry given its
+ * `entryDate` and the parent job's pay schedule configuration:
+ * - `biweekly` (defaults: payDay1=1, payDay2=16): days 1..15 of month M -> payDay2 of M (Wave 2);
+ *   days 16..end of M -> payDay1 of M+1 (Wave 1). Clamped to month length.
+ * - `weekly`: next date on or after `entryDate` matching `payWeekday` (0=Sunday..6=Saturday).
+ * - `monthly`: `payDay1` (default 1) of M+1 when `payInArrears` is true, else month M. Clamped.
+ * - `per_entry` (or missing job): defaults to `entryDate`.
+ */
+export function computeExpectedPayDate(
+  entryDate: string,
+  job?: Partial<
+    Pick<
+      SideJobRecord,
+      'payFrequency' | 'payDay1' | 'payDay2' | 'payWeekday' | 'payInArrears'
+    >
+  > | null,
+): string {
+  const parsed = parseIsoDate(entryDate);
+  if (!parsed) return entryDate;
+
+  const frequency: SideJobPayFrequency = job?.payFrequency ?? 'per_entry';
+  if (frequency === 'per_entry') {
+    return entryDate;
+  }
+
+  const { year, month, day } = parsed;
+
+  if (frequency === 'biweekly') {
+    const payDay1 = job?.payDay1 ?? 1;
+    const payDay2 = job?.payDay2 ?? 16;
+    if (day <= 15) {
+      return formatIsoDate(year, month, clampDay(year, month, payDay2));
+    }
+    const next = getNextYearMonth(year, month);
+    return formatIsoDate(next.year, next.month, clampDay(next.year, next.month, payDay1));
+  }
+
+  if (frequency === 'weekly') {
+    const targetWeekday =
+      job?.payWeekday !== null &&
+      job?.payWeekday !== undefined &&
+      job.payWeekday >= 0 &&
+      job.payWeekday <= 6
+        ? Math.trunc(job.payWeekday)
+        : 5; // Default to Friday if unset
+    const currentDate = new Date(year, month - 1, day);
+    const currentWeekday = currentDate.getDay(); // 0=Sunday..6=Saturday
+    const delta = (targetWeekday - currentWeekday + 7) % 7;
+    const payDate = new Date(year, month - 1, day + delta);
+    return formatIsoDate(payDate.getFullYear(), payDate.getMonth() + 1, payDate.getDate());
+  }
+
+  if (frequency === 'monthly') {
+    const payDay1 = job?.payDay1 ?? 1;
+    const inArrears = job?.payInArrears ?? true;
+    const target = inArrears ? getNextYearMonth(year, month) : { year, month };
+    return formatIsoDate(
+      target.year,
+      target.month,
+      clampDay(target.year, target.month, payDay1),
+    );
+  }
+
+  return entryDate;
+}
+
+/**
+ * Returns the effective pay date for a side-job entry (`expectedPayDate` falling back to `entryDate`).
+ * Never uses `collectedAt`, so marking an entry collected late does not shift its month or wave.
+ */
+export function getEffectiveSideJobPayDate(
+  entry: Pick<SideJobEntryRecord, 'expectedPayDate' | 'entryDate'>,
+): string {
+  return entry.expectedPayDate || entry.entryDate || '';
+}
+
+/**
+ * Returns true if the side-job entry's effective pay date (`expectedPayDate || entryDate`)
+ * falls in the target `YYYY-MM` month.
+ */
+export function isSideJobEntryInPayMonth(
+  entry: Pick<SideJobEntryRecord, 'expectedPayDate' | 'entryDate'>,
+  targetMonthKey: string,
+): boolean {
+  const ref = getEffectiveSideJobPayDate(entry).slice(0, 7);
+  if (!ref) return false;
+  return ref === targetMonthKey;
+}
+
+/**
+ * Routes a side-job entry or ISO pay date to Wave 1 (`day <= 15`) or Wave 2 (`day > 15`).
+ */
+export function getSideJobWave(
+  entryOrDate: string | Pick<SideJobEntryRecord, 'expectedPayDate' | 'entryDate'>,
+): 1 | 2 {
+  const dateStr =
+    typeof entryOrDate === 'string' ? entryOrDate : getEffectiveSideJobPayDate(entryOrDate);
+  const parsed = parseIsoDate(dateStr);
+  if (!parsed) return 1;
+  return parsed.day <= 15 ? 1 : 2;
+}
+
+export interface CurrencySideJobTotals {
+  collected: number;
+  pending: number;
+  collectedWave1: number;
+  collectedWave2: number;
+  pendingWave1: number;
+  pendingWave2: number;
+  total: number;
+}
+
+export interface SideJobsMonthSummary {
+  profileCurrency: CurrencySideJobTotals;
+  byCurrency: Record<string, CurrencySideJobTotals>;
+  foreignCurrencies: Array<{ currency: string } & CurrencySideJobTotals>;
+}
+
+function createEmptyCurrencyTotals(): CurrencySideJobTotals {
+  return {
+    collected: 0,
+    pending: 0,
+    collectedWave1: 0,
+    collectedWave2: 0,
+    pendingWave1: 0,
+    pendingWave2: 0,
+    total: 0,
+  };
+}
+
+/**
+ * Aggregates side-job entries for a given `YYYY-MM` pay month by currency, collected state,
+ * and payment wave (Wave 1: day <= 15, Wave 2: day > 15).
+ */
+export function summarizeSideJobsForMonth(
+  entries: readonly SideJobEntryRecord[],
+  targetMonthKey: string,
+  profileCurrency: string,
+): SideJobsMonthSummary {
+  const byCurrency: Record<string, CurrencySideJobTotals> = {};
+
+  for (const entry of entries) {
+    if (!isSideJobEntryInPayMonth(entry, targetMonthKey)) continue;
+    const cur = entry.currency || profileCurrency || 'ARS';
+    const bucket = byCurrency[cur] ?? createEmptyCurrencyTotals();
+    const wave = getSideJobWave(entry);
+    if (entry.collected) {
+      bucket.collected += entry.amount;
+      if (wave === 1) {
+        bucket.collectedWave1 += entry.amount;
+      } else {
+        bucket.collectedWave2 += entry.amount;
+      }
+    } else {
+      bucket.pending += entry.amount;
+      if (wave === 1) {
+        bucket.pendingWave1 += entry.amount;
+      } else {
+        bucket.pendingWave2 += entry.amount;
+      }
+    }
+    bucket.total += entry.amount;
+    byCurrency[cur] = bucket;
+  }
+
+  const profileTotals = byCurrency[profileCurrency] ?? createEmptyCurrencyTotals();
+  const foreignCurrencies = Object.entries(byCurrency)
+    .filter(([cur, totals]) => cur !== profileCurrency && totals.total > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, totals]) => ({ currency, ...totals }));
+
+  return {
+    profileCurrency: profileTotals,
+    byCurrency,
+    foreignCurrencies,
   };
 }
 
@@ -59,17 +280,59 @@ export function sanitizeCachedSideJobEntries(
   const sanitized: SideJobEntryRecord[] = [];
   for (const item of entries) {
     if (!item || typeof item !== 'object') continue;
-    const record = item as SideJobEntryRecord;
+    const record = item as Partial<SideJobEntryRecord>;
+    const normalizedExpectedPayDate = record.expectedPayDate ?? null;
     if (isValidUuid(record.sideJobId)) {
-      sanitized.push(record);
+      sanitized.push({
+        ...(record as SideJobEntryRecord),
+        expectedPayDate: normalizedExpectedPayDate,
+      });
       continue;
     }
     if (!fallbackId) {
       fallbackId = createId();
     }
-    sanitized.push({ ...record, sideJobId: fallbackId });
+    sanitized.push({
+      ...(record as SideJobEntryRecord),
+      sideJobId: fallbackId,
+      expectedPayDate: normalizedExpectedPayDate,
+    });
   }
   return sanitized;
+}
+
+/**
+ * Normalizes cached `sideJobs` from localStorage so older snapshots missing 0026 fields
+ * receive safe defaults.
+ */
+export function sanitizeCachedSideJobs(jobs: unknown): SideJobRecord[] {
+  if (!Array.isArray(jobs)) return [];
+  const result: SideJobRecord[] = [];
+  for (const item of jobs) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Partial<SideJobRecord>;
+    if (!isValidUuid(raw.id) || typeof raw.name !== 'string') continue;
+    result.push({
+      id: raw.id,
+      name: raw.name,
+      client: raw.client ?? '',
+      rateType: raw.rateType === 'hourly' ? 'hourly' : 'fixed',
+      defaultRate: Number(raw.defaultRate ?? 0),
+      payFrequency:
+        raw.payFrequency === 'weekly' ||
+        raw.payFrequency === 'biweekly' ||
+        raw.payFrequency === 'monthly'
+          ? raw.payFrequency
+          : 'per_entry',
+      payDay1: raw.payDay1 ?? null,
+      payDay2: raw.payDay2 ?? null,
+      payWeekday: raw.payWeekday ?? null,
+      payInArrears: raw.payInArrears ?? true,
+      currency: raw.currency === 'USD' ? 'USD' : 'ARS',
+      isActive: raw.isActive ?? true,
+    });
+  }
+  return result;
 }
 
 export interface InFlightDefaultSideJob {
@@ -197,11 +460,20 @@ export function submitSideJobEntry({
     onDefaultParentCreated,
   });
 
+  const parentJob = sideJobs.find((sj) => sj.id === sideJobId) as
+    | Partial<SideJobRecord>
+    | undefined;
+  const expectedPayDate =
+    entry.expectedPayDate !== undefined && entry.expectedPayDate !== null && entry.expectedPayDate !== ''
+      ? entry.expectedPayDate
+      : computeExpectedPayDate(entryDate, parentJob);
+
   const optimisticEntry: SideJobEntryRecord = {
     ...entry,
     id: newId,
     sideJobId,
     entryDate,
+    expectedPayDate,
   };
 
   onOptimisticAdd(optimisticEntry);

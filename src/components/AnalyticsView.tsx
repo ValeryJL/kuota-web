@@ -19,7 +19,9 @@ import {
   type IncomeItemRecord,
   type IndexRateRecord,
   type PaymentSpaceRecord,
+  type SideJobEntryRecord,
 } from '../lib/kuotaStore';
+import { isSideJobEntryInPayMonth } from '../lib/sideJobs';
 
 export type SpaceFilter = 'all' | 'personal' | string;
 
@@ -65,6 +67,7 @@ interface AnalyticsViewProps {
   fixedValues: FixedExpenseValueRecord[];
   indexRates: IndexRateRecord[];
   spaces: PaymentSpaceRecord[];
+  sideJobEntries?: SideJobEntryRecord[];
   sharedMonthlyIncomeByMonth?: Record<string, number>;
   sharedBaselineIncome?: number;
 }
@@ -116,6 +119,7 @@ export function AnalyticsView({
   fixedValues,
   indexRates,
   spaces,
+  sideJobEntries = [],
   sharedMonthlyIncomeByMonth = {},
   sharedBaselineIncome = 0,
 }: AnalyticsViewProps) {
@@ -294,11 +298,15 @@ export function AnalyticsView({
 
     const dailyHours = calculateHoursFromTimes(defaultStartTime, defaultEndTime) || 10;
     const wDays = getWorkingDaysInMonth(y, m, getDefaultArgentinaHolidays(m));
-    const ownProjectedIncome =
+    const mKey = getMonthKey(y, m);
+    const ownSalaryProjected =
       hourlyRate > 0
         ? calculateFullSalarySummary(wDays.length * dailyHours, hourlyRate, incomeItems, 0).toInvoice
         : 0;
-    const mKey = getMonthKey(y, m);
+    const ownProjectedSideJobs = sideJobEntries
+      .filter((e) => e.currency === currency && isSideJobEntryInPayMonth(e, mKey))
+      .reduce((acc, e) => acc + e.amount, 0);
+    const ownProjectedIncome = ownSalaryProjected + ownProjectedSideJobs;
     // Personal excludes shared income: it belongs to the shared spaces.
     const sharedProjectedIncome =
       spaceFilter === 'personal' ? 0 : (sharedMonthlyIncomeByMonth[mKey] ?? sharedBaselineIncome);

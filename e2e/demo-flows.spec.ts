@@ -100,3 +100,37 @@ test('changes month and hides a current-month installment in the next month', as
   await expect(page.getByText(currentLabel, { exact: true })).toBeVisible();
   await expect(page.getByText('Notebook (6 cuotas)', { exact: true })).toBeVisible();
 });
+
+test('creates a configurable side job, computes payday wave, edits and collects entry', async ({ page }) => {
+  await enterDemo(page);
+  await goTo(page, 'Sueldo');
+
+  await page.getByRole('button', { name: 'Gestionar trabajos' }).click();
+  const modal = page.locator('.fixed.inset-0').filter({ hasText: 'Trabajos y clientes aparte' });
+  await modal.getByPlaceholder('Ej. Clases, QA Freelance').fill('QA Freelance');
+  await modal.locator('select').nth(2).selectOption('biweekly');
+  await modal.getByRole('button', { name: 'Agregar trabajo', exact: true }).click();
+  await expect(modal.getByText('QA Freelance', { exact: true })).toBeVisible();
+  await modal.locator('button').first().click();
+
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const sideJobsCard = page.getByRole('region', { name: /trabajos aparte/i });
+
+  await sideJobsCard.getByPlaceholder('Descripción / trabajo...').fill('Sprint 1');
+  await sideJobsCard.getByPlaceholder('Monto').fill('45000');
+  await sideJobsCard.locator('input[type="date"]').nth(0).fill(`${ym}-10`);
+  await expect(sideJobsCard.locator('input[type="date"]').nth(1)).toHaveValue(`${ym}-16`);
+  await sideJobsCard.getByTitle('Registrar ingreso aparte').click();
+
+  await expect(sideJobsCard.getByText('Sprint 1', { exact: true })).toBeVisible();
+  await expect(sideJobsCard.getByText('Ola 2', { exact: true }).last()).toBeVisible();
+
+  await sideJobsCard.getByTitle('Editar').first().click();
+  await sideJobsCard.getByPlaceholder('Descripción', { exact: true }).fill('Sprint 1 editado');
+  await sideJobsCard.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(sideJobsCard.getByText('Sprint 1 editado', { exact: true })).toBeVisible();
+
+  await sideJobsCard.getByRole('button', { name: 'Cobrar', exact: true }).click();
+  await expect(sideJobsCard.getByRole('button', { name: 'Cobrado ✓', exact: true })).toBeVisible();
+});

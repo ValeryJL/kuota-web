@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SideJobEntryRecord, SideJobRecord } from './kuotaStore';
 import {
+  computeExpectedPayDate,
   DEFAULT_SIDE_JOB_NAME,
+  getEffectiveSideJobPayDate,
+  getSideJobWave,
+  isSideJobEntryInPayMonth,
   isValidUuid,
   resolveSideJobId,
   sanitizeCachedSideJobEntries,
+  sanitizeCachedSideJobs,
   submitSideJobEntry,
+  summarizeSideJobsForMonth,
   type InFlightDefaultSideJob,
   type InFlightRef,
   type NewSideJobEntryInput,
@@ -99,6 +105,7 @@ describe('sanitizeCachedSideJobEntries', () => {
       collected: true,
       collectedAt: '2026-12-01T12:00:00Z',
       entryDate: '2026-12-01',
+      expectedPayDate: null,
       notes: '',
     };
     const validEntry: SideJobEntryRecord = {
@@ -178,6 +185,13 @@ describe('submitSideJobEntry', () => {
       client: '',
       rateType: 'fixed',
       defaultRate: 0,
+      payFrequency: 'per_entry',
+      payDay1: null,
+      payDay2: null,
+      payWeekday: null,
+      payInArrears: true,
+      currency: 'ARS',
+      isActive: true,
     });
     expect(sideJobs).toHaveLength(1);
     expect(sideJobs[0].id).toBe(UUID_2);
@@ -378,5 +392,223 @@ describe('submitSideJobEntry', () => {
     expect(entries).toHaveLength(0);
     expect(sideJobs).toHaveLength(1);
     expect(onEntryError).toHaveBeenCalledWith(entryError);
+  });
+});
+
+describe('computeExpectedPayDate', () => {
+  it('returns entryDate for per_entry or missing job', () => {
+    expect(computeExpectedPayDate('2026-03-10')).toBe('2026-03-10');
+    expect(computeExpectedPayDate('2026-03-10', null)).toBe('2026-03-10');
+    expect(computeExpectedPayDate('2026-03-10', { payFrequency: 'per_entry' })).toBe('2026-03-10');
+  });
+
+  it('computes biweekly pay dates (1-15 -> 16th same month Wave 2; 16-end -> 1st next month Wave 1)', () => {
+    const biweekly = { payFrequency: 'biweekly' as const, payDay1: 1, payDay2: 16 };
+    expect(computeExpectedPayDate('2026-03-01', biweekly)).toBe('2026-03-16');
+    expect(computeExpectedPayDate('2026-03-15', biweekly)).toBe('2026-03-16');
+    expect(computeExpectedPayDate('2026-03-16', biweekly)).toBe('2026-04-01');
+    expect(computeExpectedPayDate('2026-03-31', biweekly)).toBe('2026-04-01');
+  });
+
+  it('rolls biweekly December 16+ over to January next year', () => {
+    const biweekly = { payFrequency: 'biweekly' as const };
+    expect(computeExpectedPayDate('2026-12-16', biweekly)).toBe('2027-01-01');
+    expect(computeExpectedPayDate('2026-12-31', biweekly)).toBe('2027-01-01');
+  });
+
+  it('clamps biweekly custom pay days to February 28/29', () => {
+    const biweeklyCustom = { payFrequency: 'biweekly' as const, payDay1: 30, payDay2: 30 };
+    expect(computeExpectedPayDate('2026-02-10', biweeklyCustom)).toBe('2026-02-28');
+    expect(computeExpectedPayDate('2028-02-10', biweeklyCustom)).toBe('2028-02-29');
+    expect(computeExpectedPayDate('2026-01-20', biweeklyCustom)).toBe('2026-02-28');
+    expect(computeExpectedPayDate('2028-01-20', biweeklyCustom)).toBe('2028-02-29');
+  });
+
+  it('computes weekly pay date as next date on or after entryDate matching payWeekday (0=Sun..6=Sat)', () => {
+    // 2026-03-09 is Monday (1)
+    expect(computeExpectedPayDate('2026-03-09', { payFrequency: 'weekly', payWeekday: 5 })).toBe('2026-03-13'); // Friday
+    expect(computeExpectedPayDate('2026-03-13', { payFrequency: 'weekly', payWeekday: 5 })).toBe('2026-03-13'); // Same Friday
+    expect(computeExpectedPayDate('2026-03-14', { payFrequency: 'weekly', payWeekday: 5 })).toBe('2026-03-20'); // Saturday -> next Friday
+    expect(computeExpectedPayDate('2026-03-11', { payFrequency: 'weekly', payWeekday: 0 })).toBe('2026-03-15'); // Wednesday -> Sunday
+    // Month & year boundary rollover: 2026-12-30 (Wed) -> Friday 2027-01-01
+    expect(computeExpectedPayDate('2026-12-30', { payFrequency: 'weekly', payWeekday: 5 })).toBe('2027-01-01');
+  });
+
+  it('computes monthly pay date in arrears and current month with clamping', () => {
+    expect(
+      computeExpectedPayDate('2026-03-12', { payFrequency: 'monthly', payDay1: 5, payInArrears: true }),
+    ).toBe('2026-04-05');
+    expect(
+      computeExpectedPayDate('2026-12-20', { payFrequency: 'monthly', payDay1: 1, payInArrears: true }),
+    ).toBe('2027-01-01');
+    expect(
+      computeExpectedPayDate('2026-01-10', { payFrequency: 'monthly', payDay1: 31, payInArrears: true }),
+    ).toBe('2026-02-28');
+    expect(
+      computeExpectedPayDate('2028-01-10', { payFrequency: 'monthly', payDay1: 31, payInArrears: true }),
+    ).toBe('2028-02-29');
+    expect(
+      computeExpectedPayDate('2026-02-10', { payFrequency: 'monthly', payDay1: 31, payInArrears: false }),
+    ).toBe('2026-02-28');
+    expect(
+      computeExpectedPayDate('2026-03-10', { payFrequency: 'monthly', payDay1: 20, payInArrears: false }),
+    ).toBe('2026-03-20');
+  });
+});
+
+describe('side job wave routing, pay month attribution, and multi-currency summary', () => {
+  it('routes day <= 15 to Wave 1 and day > 15 to Wave 2 without being shifted by collectedAt', () => {
+    const entry: SideJobEntryRecord = {
+      id: UUID_1,
+      sideJobId: UUID_2,
+      description: 'QA sprint',
+      rateType: 'fixed',
+      hours: 0,
+      hourlyRate: 0,
+      amount: 100000,
+      currency: 'ARS',
+      collected: true,
+      collectedAt: '2026-05-03T15:00:00Z', // collected late in May
+      entryDate: '2026-03-20',
+      expectedPayDate: '2026-04-01', // belongs to April Wave 1!
+      notes: '',
+    };
+
+    expect(getEffectiveSideJobPayDate(entry)).toBe('2026-04-01');
+    expect(isSideJobEntryInPayMonth(entry, '2026-04')).toBe(true);
+    expect(isSideJobEntryInPayMonth(entry, '2026-05')).toBe(false);
+    expect(getSideJobWave(entry)).toBe(1);
+    expect(getSideJobWave('2026-04-15')).toBe(1);
+    expect(getSideJobWave('2026-04-16')).toBe(2);
+  });
+
+  it('summarizes Wave 1/Wave 2 collected, pending, and foreign currency totals cleanly', () => {
+    const entries: SideJobEntryRecord[] = [
+      {
+        id: UUID_1,
+        sideJobId: UUID_5,
+        description: 'Collected W1 ARS',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 40000,
+        currency: 'ARS',
+        collected: true,
+        collectedAt: '2026-05-10T10:00:00Z', // late collection does not move out of April
+        entryDate: '2026-03-25',
+        expectedPayDate: '2026-04-01',
+        notes: '',
+      },
+      {
+        id: UUID_2,
+        sideJobId: UUID_5,
+        description: 'Collected W2 ARS',
+        rateType: 'hourly',
+        hours: 5,
+        hourlyRate: 12000,
+        amount: 60000,
+        currency: 'ARS',
+        collected: true,
+        collectedAt: '2026-04-17T10:00:00Z',
+        entryDate: '2026-04-10',
+        expectedPayDate: '2026-04-16',
+        notes: '',
+      },
+      {
+        id: UUID_3,
+        sideJobId: UUID_5,
+        description: 'Pending W2 ARS',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 25000,
+        currency: 'ARS',
+        collected: false,
+        collectedAt: null,
+        entryDate: '2026-04-12',
+        expectedPayDate: '2026-04-20',
+        notes: '',
+      },
+      {
+        id: UUID_4,
+        sideJobId: UUID_5,
+        description: 'USD freelance',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 300,
+        currency: 'USD',
+        collected: true,
+        collectedAt: '2026-04-05T10:00:00Z',
+        entryDate: '2026-04-05',
+        expectedPayDate: '2026-04-05',
+        notes: '',
+      },
+      {
+        id: '66666666-6666-4666-8666-666666666666',
+        sideJobId: UUID_5,
+        description: 'USD pending',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 150,
+        currency: 'USD',
+        collected: false,
+        collectedAt: null,
+        entryDate: '2026-04-18',
+        expectedPayDate: '2026-04-25',
+        notes: '',
+      },
+      {
+        id: '77777777-7777-4777-8777-777777777777',
+        sideJobId: UUID_5,
+        description: 'Next month entry (ignored)',
+        rateType: 'fixed',
+        hours: 0,
+        hourlyRate: 0,
+        amount: 999999,
+        currency: 'ARS',
+        collected: true,
+        collectedAt: '2026-04-29T10:00:00Z',
+        entryDate: '2026-04-20',
+        expectedPayDate: '2026-05-01',
+        notes: '',
+      },
+    ];
+
+    const summary = summarizeSideJobsForMonth(entries, '2026-04', 'ARS');
+
+    expect(summary.profileCurrency.collected).toBe(100000);
+    expect(summary.profileCurrency.collectedWave1).toBe(40000);
+    expect(summary.profileCurrency.collectedWave2).toBe(60000);
+    expect(summary.profileCurrency.pending).toBe(25000);
+    expect(summary.profileCurrency.pendingWave2).toBe(25000);
+    expect(summary.profileCurrency.total).toBe(125000);
+
+    expect(summary.foreignCurrencies).toHaveLength(1);
+    expect(summary.foreignCurrencies[0]).toMatchObject({
+      currency: 'USD',
+      collected: 300,
+      collectedWave1: 300,
+      pending: 150,
+      pendingWave2: 150,
+      total: 450,
+    });
+  });
+
+  it('normalizes legacy cached sideJobs records safely', () => {
+    const normalized = sanitizeCachedSideJobs([
+      { id: UUID_1, name: 'Legacy Job', rateType: 'hourly', defaultRate: 5000 },
+      { id: 'bad', name: 'Ignored' },
+    ]);
+    expect(normalized).toHaveLength(1);
+    expect(normalized[0]).toMatchObject({
+      id: UUID_1,
+      name: 'Legacy Job',
+      payFrequency: 'per_entry',
+      payInArrears: true,
+      currency: 'ARS',
+      isActive: true,
+    });
   });
 });
