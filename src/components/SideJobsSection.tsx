@@ -440,18 +440,30 @@ export function SideJobsSection({
   const q1WorkTotal = monthSummary.byPeriod[1]?.profileCurrency.total ?? 0;
   const q2WorkTotal = monthSummary.byPeriod[2]?.profileCurrency.total ?? 0;
 
+  const hasPeriodSplit = payPeriod === 'biweekly' && (q1WorkTotal > 0 || q2WorkTotal > 0);
+  const inputControlClass =
+    'h-8 rounded-lg border border-white/10 bg-[#0F1218] px-2 text-[11px] text-white placeholder:text-[#64748B] [color-scheme:dark] transition focus:border-white/30 focus:outline-none';
+  const editControlClass =
+    'h-8 rounded-lg border border-white/10 bg-[#171B24] px-2 text-[11px] text-white placeholder:text-[#64748B] [color-scheme:dark] transition focus:border-white/30 focus:outline-none';
+  const modalControlClass =
+    'h-9 w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 text-xs text-white placeholder:text-[#64748B] [color-scheme:dark] transition focus:border-white/30 focus:outline-none';
+  const presetBtnClass =
+    'rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#CBD5E1] transition hover:border-white/25 hover:bg-white/10 hover:text-white';
+
   return (
     <section
       aria-label={es.salary.sideJobsTitle}
-      className="rounded-xl border border-white/10 bg-[#171B24] p-3 space-y-2.5"
+      className="rounded-xl border border-white/10 bg-[#171B24] p-3.5 space-y-3"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold text-white">{es.salary.sideJobsTitle}</h2>
+      <div className="flex items-start sm:items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold leading-snug text-white">
+          {es.salary.sideJobsTitle}
+        </h2>
         <button
           type="button"
           onClick={() => setShowJobsModal(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-[#CBD5E1] hover:bg-white/10 hover:text-white"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:border-white/25 hover:bg-white/10 hover:text-white"
         >
           <Briefcase className="h-3 w-3" />
           {es.salary.manageSideJobs}
@@ -460,52 +472,77 @@ export function SideJobsSection({
 
       {/* Subtotals for selected month */}
       {(monthSummary.profileCurrency.total > 0 || monthSummary.foreignCurrencies.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#0F1218] px-2.5 py-1.5 text-[11px]">
-          <span className="text-emerald-300 font-medium">
-            {es.salary.sideJobCollectedLabel}: {fmt(monthSummary.profileCurrency.collected)}
-            {monthSummary.profileCurrency.collectedWave1 > 0 &&
-              monthSummary.profileCurrency.collectedWave2 > 0 && (
-                <span className="ml-1 text-[10px] text-[#94A3B8]">
-                  (O1: {fmt(monthSummary.profileCurrency.collectedWave1)} · O2:{' '}
-                  {fmt(monthSummary.profileCurrency.collectedWave2)})
+        <div className="rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2 space-y-1.5">
+          {monthSummary.profileCurrency.total > 0 && (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums">
+              <span className="font-medium text-emerald-300">
+                {es.salary.sideJobCollectedLabel}: {fmt(monthSummary.profileCurrency.collected)}
+                {monthSummary.profileCurrency.collectedWave1 > 0 &&
+                  monthSummary.profileCurrency.collectedWave2 > 0 && (
+                    <span className="ml-1 text-[10px] font-normal text-[#94A3B8]">
+                      (O1: {fmt(monthSummary.profileCurrency.collectedWave1)} · O2:{' '}
+                      {fmt(monthSummary.profileCurrency.collectedWave2)})
+                    </span>
+                  )}
+              </span>
+              {monthSummary.profileCurrency.pending > 0 && (
+                <>
+                  <span className="text-[#475569]">·</span>
+                  <span className="font-medium text-amber-300">
+                    {es.salary.sideJobPendingLabel}: {fmt(monthSummary.profileCurrency.pending)}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
+          {(hasPeriodSplit || monthSummary.foreignCurrencies.length > 0) && (
+            <div
+              className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] tabular-nums ${
+                monthSummary.profileCurrency.total > 0 ? 'border-t border-white/5 pt-1.5' : ''
+              }`}
+            >
+              {hasPeriodSplit && (
+                <span className="text-[#94A3B8]">
+                  {q1WorkTotal > 0 && `1ª Q: ${fmt(q1WorkTotal)}`}
+                  {q1WorkTotal > 0 && q2WorkTotal > 0 && ' · '}
+                  {q2WorkTotal > 0 && `2ª Q: ${fmt(q2WorkTotal)}`}
                 </span>
               )}
-          </span>
-          {monthSummary.profileCurrency.pending > 0 && (
-            <span className="text-amber-300 font-medium">
-              · {es.salary.sideJobPendingLabel}: {fmt(monthSummary.profileCurrency.pending)}
-            </span>
+              {monthSummary.foreignCurrencies.map((fx) => (
+                <span
+                  key={fx.currency}
+                  className="rounded-md border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200"
+                >
+                  {fx.currency}: {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
+                  {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
+                  {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
+                </span>
+              ))}
+            </div>
           )}
-          {payPeriod === 'biweekly' && (q1WorkTotal > 0 || q2WorkTotal > 0) && (
-            <span className="text-[10px] text-[#94A3B8]">
-              ·{' '}
-              {q1WorkTotal > 0 && `1ª Q: ${fmt(q1WorkTotal)}`}
-              {q1WorkTotal > 0 && q2WorkTotal > 0 && ' · '}
-              {q2WorkTotal > 0 && `2ª Q: ${fmt(q2WorkTotal)}`}
-            </span>
-          )}
-          {monthSummary.foreignCurrencies.map((fx) => (
-            <span
-              key={fx.currency}
-              className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-200"
-            >
-              {fx.currency}: {fx.collected > 0 ? `Cob. ${fmt(fx.collected, fx.currency)}` : ''}
-              {fx.collected > 0 && fx.pending > 0 ? ' · ' : ''}
-              {fx.pending > 0 ? `Pend. ${fmt(fx.pending, fx.currency)}` : ''}
-            </span>
-          ))}
         </div>
       )}
 
       {/* Create entry form */}
-      <form onSubmit={handleAddSideJobSubmit} className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <form
+        onSubmit={handleAddSideJobSubmit}
+        className="rounded-lg border border-white/10 bg-[#0F1218]/60 p-2.5 space-y-2"
+      >
+        {/* Row 1: Job + Description */}
+        <div
+          className={
+            activeJobs.length > 0
+              ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,145px)_minmax(0,1fr)]'
+              : 'grid grid-cols-1'
+          }
+        >
           {activeJobs.length > 0 && (
             <select
               aria-label={es.salary.sideJobName}
               value={selectedJobId}
               onChange={(e) => handleSelectCreateJob(e.target.value)}
-              className="max-w-[140px] rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
+              className={`w-full min-w-0 ${inputControlClass}`}
             >
               {activeJobs.map((job) => (
                 <option key={job.id} value={job.id}>
@@ -518,12 +555,23 @@ export function SideJobsSection({
             value={sjDesc}
             onChange={(e) => setSjDesc(e.target.value)}
             placeholder="Descripción / trabajo..."
-            className="min-w-[110px] flex-1 rounded-md border border-white/10 bg-[#0F1218] px-2 py-1 text-[11px] text-white"
+            className={`w-full min-w-0 ${inputControlClass}`}
           />
+        </div>
+
+        {/* Row 2: Pricing controls + Submit button (never wraps + to an orphan row) */}
+        <div
+          className={
+            sjRateType === 'hourly'
+              ? 'grid grid-cols-[60px_50px_64px_minmax(0,1fr)_36px] gap-1.5 items-center'
+              : 'grid grid-cols-[72px_70px_minmax(0,1fr)_36px] gap-1.5 items-center'
+          }
+        >
           <select
+            aria-label="Tipo de tarifa"
             value={sjRateType}
             onChange={(e) => setSjRateType(e.target.value as 'fixed' | 'hourly')}
-            className="rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
+            className={`w-full min-w-0 px-1.5 ${inputControlClass}`}
           >
             <option value="fixed">Fijo</option>
             <option value="hourly">Hs</option>
@@ -536,13 +584,14 @@ export function SideJobsSection({
               value={sjHours}
               onChange={(e) => setSjHours(e.target.value)}
               placeholder="Hs"
-              className="w-12 rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
+              className={`w-full min-w-0 px-1.5 text-center ${inputControlClass}`}
             />
           )}
           <select
+            aria-label={es.salary.sideJobCurrencyLabel}
             value={sjCurrency}
             onChange={(e) => setSjCurrency(e.target.value as 'ARS' | 'USD')}
-            className="rounded-md border border-white/10 bg-[#0F1218] px-1.5 py-1 text-[11px] text-white"
+            className={`w-full min-w-0 px-1.5 ${inputControlClass}`}
           >
             <option value="ARS">ARS</option>
             <option value="USD">USD</option>
@@ -554,86 +603,98 @@ export function SideJobsSection({
             value={sjRateOrAmount}
             onChange={(e) => setSjRateOrAmount(e.target.value)}
             placeholder={sjRateType === 'hourly' ? '$/h' : 'Monto'}
-            className="w-20 rounded-md border border-white/10 bg-[#0F1218] px-2 py-1 text-[11px] text-white"
+            className={`w-full min-w-0 ${inputControlClass}`}
           />
           <button
             type="submit"
             title={es.salary.addSideJobEntry}
-            className="rounded-md px-2.5 py-1 text-[11px] font-medium text-white"
+            aria-label={es.salary.addSideJobEntry}
+            className="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white transition hover:brightness-110"
             style={{ backgroundColor: accent.hex }}
           >
             +
           </button>
         </div>
 
-        {/* Dates + presets row */}
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#94A3B8]">
-          <label className="inline-flex items-center gap-1">
-            <span>{es.salary.sideJobEntryDateLabel}:</span>
+        {/* Row 3: Dates grid */}
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <label className="min-w-0 space-y-1">
+            <span className="block text-[10px] font-medium text-[#94A3B8]">
+              {es.salary.sideJobEntryDateLabel}
+            </span>
             <input
               type="date"
               value={sjEntryDate}
               onChange={(e) => handleChangeCreateEntryDate(e.target.value)}
-              className="rounded border border-white/10 bg-[#0F1218] px-1.5 py-0.5 text-[10px] text-white"
+              className={`w-full min-w-0 [color-scheme:dark] ${inputControlClass}`}
             />
           </label>
-          <label className="inline-flex items-center gap-1">
-            <span>{es.salary.sideJobExpectedPayDateLabel}:</span>
+          <label className="min-w-0 space-y-1">
+            <span className="block text-[10px] font-medium text-[#94A3B8]">
+              {es.salary.sideJobExpectedPayDateLabel}
+            </span>
             <input
               type="date"
               value={sjExpectedPayDate}
               onChange={(e) => setSjExpectedPayDate(e.target.value)}
-              className="rounded border border-white/10 bg-[#0F1218] px-1.5 py-0.5 text-[10px] text-white"
+              className={`w-full min-w-0 [color-scheme:dark] ${inputControlClass}`}
             />
           </label>
-          <span
-            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-              createWavePreview === 1
-                ? 'bg-sky-500/15 text-sky-300'
-                : 'bg-emerald-500/15 text-emerald-300'
-            }`}
-          >
-            {createWaveLabel}
-          </span>
-          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
-            {createPeriodLabel}
-          </span>
+        </div>
+
+        {/* Row 4: Payday presets + computed wave/period preview badges */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setSjExpectedPayDate(getTodayLocalIso())}
-              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+              className={presetBtnClass}
             >
               {es.salary.sideJobPresetToday}
             </button>
             <button
               type="button"
               onClick={() => setSjExpectedPayDate(getPreset1stThisMonth(sjEntryDate))}
-              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+              className={presetBtnClass}
             >
               {es.salary.sideJobPreset1stThis}
             </button>
             <button
               type="button"
               onClick={() => setSjExpectedPayDate(getPreset16th(sjEntryDate))}
-              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+              className={presetBtnClass}
             >
               {es.salary.sideJobPreset16th}
             </button>
             <button
               type="button"
               onClick={() => setSjExpectedPayDate(getPreset1stNextMonth(sjEntryDate))}
-              className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+              className={presetBtnClass}
             >
               {es.salary.sideJobPreset1stNext}
             </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                createWavePreview === 1
+                  ? 'bg-sky-500/15 text-sky-300'
+                  : 'bg-emerald-500/15 text-emerald-300'
+              }`}
+            >
+              {createWaveLabel}
+            </span>
+            <span className="rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
+              {createPeriodLabel}
+            </span>
           </div>
         </div>
       </form>
 
       {/* Filter pills */}
       {sideJobEntries.length > 0 && (
-        <div className="flex items-center gap-1 pt-0.5">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-white/5 bg-[#0F1218] p-1">
           {(
             [
               { id: 'month', label: es.salary.sideJobFilterMonth, count: counts.month },
@@ -647,9 +708,9 @@ export function SideJobsSection({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                className={`rounded-md px-2.5 py-1 text-[10px] font-medium transition ${
                   active
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-white/15 text-white shadow-sm'
                     : 'text-[#94A3B8] hover:bg-white/5 hover:text-white'
                 }`}
               >
@@ -666,7 +727,7 @@ export function SideJobsSection({
           <p className="text-[11px] text-[#64748B]">{es.salary.sideJobsEmptyHint}</p>
         )
       ) : (
-        <div className="max-h-64 overflow-y-auto space-y-1.5 text-[11px]">
+        <div className="max-h-80 overflow-y-auto space-y-2 pr-0.5 text-[11px]">
           {visibleEntries.map((entry) => {
             const parentJob = jobById.get(entry.sideJobId);
             const effPayDate = getEffectiveSideJobPayDate(entry);
@@ -684,9 +745,15 @@ export function SideJobsSection({
                 <form
                   key={entry.id}
                   onSubmit={(e) => handleSaveEntryEdit(entry, e)}
-                  className="rounded-lg border border-white/20 bg-[#0F1218] p-2.5 space-y-2"
+                  className="rounded-xl border border-white/20 bg-[#0F1218] p-3 space-y-2.5"
                 >
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div
+                    className={
+                      selectableJobs.length > 0
+                        ? 'grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,145px)_minmax(0,1fr)]'
+                        : 'grid grid-cols-1'
+                    }
+                  >
                     {selectableJobs.length > 0 && (
                       <select
                         value={editJobId}
@@ -698,7 +765,7 @@ export function SideJobsSection({
                             setEditExpectedPayDate(computeExpectedPayDate(editEntryDate, j));
                           }
                         }}
-                        className="max-w-[140px] rounded border border-white/10 bg-[#171B24] px-1.5 py-1 text-[11px] text-white"
+                        className={`w-full min-w-0 ${editControlClass}`}
                       >
                         {selectableJobs.map((j) => (
                           <option key={j.id} value={j.id}>
@@ -712,15 +779,21 @@ export function SideJobsSection({
                       value={editDesc}
                       onChange={(e) => setEditDesc(e.target.value)}
                       placeholder="Descripción"
-                      className="min-w-[110px] flex-1 rounded border border-white/10 bg-[#171B24] px-2 py-1 text-[11px] text-white"
+                      className={`w-full min-w-0 ${editControlClass}`}
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div
+                    className={
+                      editRateType === 'hourly'
+                        ? 'grid grid-cols-[62px_54px_66px_minmax(0,1fr)] gap-1.5 items-center'
+                        : 'grid grid-cols-[76px_74px_minmax(0,1fr)] gap-1.5 items-center'
+                    }
+                  >
                     <select
                       value={editRateType}
                       onChange={(e) => setEditRateType(e.target.value as 'fixed' | 'hourly')}
-                      className="rounded border border-white/10 bg-[#171B24] px-1.5 py-1 text-[11px] text-white"
+                      className={`w-full min-w-0 px-1.5 ${editControlClass}`}
                     >
                       <option value="fixed">Fijo</option>
                       <option value="hourly">Hs</option>
@@ -732,13 +805,13 @@ export function SideJobsSection({
                         min={0}
                         value={editHours}
                         onChange={(e) => setEditHours(e.target.value)}
-                        className="w-14 rounded border border-white/10 bg-[#171B24] px-1.5 py-1 text-[11px] text-white"
+                        className={`w-full min-w-0 px-1.5 text-center ${editControlClass}`}
                       />
                     )}
                     <select
                       value={editCurrency}
                       onChange={(e) => setEditCurrency(e.target.value as 'ARS' | 'USD')}
-                      className="rounded border border-white/10 bg-[#171B24] px-1.5 py-1 text-[11px] text-white"
+                      className={`w-full min-w-0 px-1.5 ${editControlClass}`}
                     >
                       <option value="ARS">ARS</option>
                       <option value="USD">USD</option>
@@ -749,13 +822,15 @@ export function SideJobsSection({
                       min={0}
                       value={editRateOrAmount}
                       onChange={(e) => setEditRateOrAmount(e.target.value)}
-                      className="w-24 rounded border border-white/10 bg-[#171B24] px-2 py-1 text-[11px] text-white"
+                      className={`w-full min-w-0 ${editControlClass}`}
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#94A3B8]">
-                    <label className="inline-flex items-center gap-1">
-                      <span>{es.salary.sideJobEntryDateLabel}:</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-medium text-[#94A3B8]">
+                        {es.salary.sideJobEntryDateLabel}
+                      </span>
                       <input
                         type="date"
                         value={editEntryDate}
@@ -765,55 +840,60 @@ export function SideJobsSection({
                             computeExpectedPayDate(e.target.value, jobById.get(editJobId)),
                           );
                         }}
-                        className="rounded border border-white/10 bg-[#171B24] px-1.5 py-0.5 text-[10px] text-white"
+                        className={`w-full min-w-0 [color-scheme:dark] ${editControlClass}`}
                       />
                     </label>
-                    <label className="inline-flex items-center gap-1">
-                      <span>{es.salary.sideJobExpectedPayDateLabel}:</span>
+                    <label className="min-w-0 space-y-1">
+                      <span className="block text-[10px] font-medium text-[#94A3B8]">
+                        {es.salary.sideJobExpectedPayDateLabel}
+                      </span>
                       <input
                         type="date"
                         value={editExpectedPayDate}
                         onChange={(e) => setEditExpectedPayDate(e.target.value)}
-                        className="rounded border border-white/10 bg-[#171B24] px-1.5 py-0.5 text-[10px] text-white"
+                        className={`w-full min-w-0 [color-scheme:dark] ${editControlClass}`}
                       />
                     </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setEditExpectedPayDate(getTodayLocalIso())}
-                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                      className={presetBtnClass}
                     >
                       {es.salary.sideJobPresetToday}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditExpectedPayDate(getPreset1stThisMonth(editEntryDate))}
-                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                      className={presetBtnClass}
                     >
                       {es.salary.sideJobPreset1stThis}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditExpectedPayDate(getPreset16th(editEntryDate))}
-                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                      className={presetBtnClass}
                     >
                       {es.salary.sideJobPreset16th}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditExpectedPayDate(getPreset1stNextMonth(editEntryDate))}
-                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-[#CBD5E1] hover:text-white"
+                      className={presetBtnClass}
                     >
                       {es.salary.sideJobPreset1stNext}
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-[10px] text-[#CBD5E1] cursor-pointer">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+                    <label className="inline-flex items-center gap-2 text-[11px] text-[#CBD5E1] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={editCollected}
                         onChange={(e) => setEditCollected(e.target.checked)}
-                        className="rounded border-white/20 bg-[#171B24]"
+                        className="h-3.5 w-3.5 rounded border-white/20 bg-[#171B24] accent-emerald-500 [color-scheme:dark]"
                       />
                       {es.salary.sideJobCollectedLabel}
                     </label>
@@ -821,13 +901,13 @@ export function SideJobsSection({
                       <button
                         type="button"
                         onClick={() => setEditingEntryId(null)}
-                        className="rounded border border-white/15 px-2 py-0.5 text-[10px] text-[#94A3B8] hover:text-white"
+                        className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-white/5 hover:text-white"
                       >
                         {es.app.cancel}
                       </button>
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1 rounded px-2.5 py-0.5 text-[10px] font-medium text-white"
+                        className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-semibold text-white transition hover:brightness-110"
                         style={{ backgroundColor: accent.hex }}
                       >
                         <Check className="h-3 w-3" />
@@ -842,28 +922,42 @@ export function SideJobsSection({
             return (
               <div
                 key={entry.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-[#0F1218] px-2.5 py-1.5"
+                className="rounded-lg border border-white/10 bg-[#0F1218] px-3 py-2.5 space-y-2 transition hover:border-white/15"
               >
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium text-white">{entry.description}</span>
+                {/* Row 1: Title + Job/Hours badges on left, Amount on right */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-medium text-white break-words">
+                      {entry.description}
+                    </span>
                     {parentJob && parentJob.name !== DEFAULT_SIDE_JOB_NAME && (
-                      <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-[#CBD5E1]">
+                      <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-[#CBD5E1]">
                         {parentJob.name}
                       </span>
                     )}
                     {entry.rateType === 'hourly' && entry.hours > 0 && (
-                      <span className="shrink-0 text-[9px] text-[#64748B]">
+                      <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#CBD5E1]">
                         ({entry.hours}h)
                       </span>
                     )}
                   </div>
+                  <span
+                    className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                      entry.collected ? 'text-emerald-300' : 'text-white'
+                    }`}
+                  >
+                    {fmt(entry.amount, entry.currency)}
+                  </span>
+                </div>
+
+                {/* Row 2: Dates + Wave/Period badges on left, Actions on right */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#94A3B8]">
-                    <span>{formatShortDate(entry.entryDate)}</span>
-                    <span>·</span>
-                    <span>Cobro: {formatShortDate(effPayDate)}</span>
+                    <span className="tabular-nums">{formatShortDate(entry.entryDate)}</span>
+                    <span className="text-[#475569]">·</span>
+                    <span className="tabular-nums">Cobro: {formatShortDate(effPayDate)}</span>
                     <span
-                      className={`rounded px-1 text-[9px] font-medium ${
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                         wave === 1
                           ? 'bg-sky-500/15 text-sky-300'
                           : 'bg-emerald-500/15 text-emerald-300'
@@ -871,43 +965,40 @@ export function SideJobsSection({
                     >
                       {waveLabel}
                     </span>
-                    <span className="rounded bg-violet-500/15 px-1 text-[9px] font-medium text-violet-300">
+                    <span className="rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
                       {periodBadgeLabel}
                     </span>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-[#E2E8F0]">
-                    {fmt(entry.amount, entry.currency)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => startEditingEntry(entry)}
-                    title={es.app.edit}
-                    className="rounded p-1 text-[#94A3B8] hover:bg-white/10 hover:text-white"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleSideJobCollected(entry.id)}
-                    className={`rounded border px-2 py-0.5 text-[10px] font-medium ${
-                      entry.collected
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : 'border-white/15 bg-white/5 text-white'
-                    }`}
-                  >
-                    {entry.collected ? 'Cobrado ✓' : 'Cobrar'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteSideJobEntry(entry.id)}
-                    title={es.app.delete}
-                    className="text-rose-400/70 hover:text-rose-300"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditingEntry(entry)}
+                      title={es.app.edit}
+                      className="rounded-md p-1 text-[#94A3B8] transition hover:bg-white/10 hover:text-white"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleSideJobCollected(entry.id)}
+                      className={`rounded-md border px-2.5 py-0.5 text-[10px] font-medium transition ${
+                        entry.collected
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                          : 'border-white/15 bg-white/5 text-white hover:border-white/25 hover:bg-white/10'
+                      }`}
+                    >
+                      {entry.collected ? 'Cobrado ✓' : 'Cobrar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSideJobEntry(entry.id)}
+                      title={es.app.delete}
+                      className="rounded-md p-1 text-rose-400/75 transition hover:bg-rose-500/10 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -918,26 +1009,26 @@ export function SideJobsSection({
       {/* Jobs Management Modal */}
       {showJobsModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           onClick={() => setShowJobsModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#171B24] p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#171B24] p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-semibold text-white">
                   {es.salary.sideJobsManagerTitle}
                 </h3>
-                <p className="text-xs text-[#94A3B8]">
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
                   Configurá clientes, tarifas y fechas de cobro automáticas (Ola 1 / Ola 2).
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowJobsModal(false)}
-                className="text-[#94A3B8] hover:text-white"
+                className="shrink-0 rounded-lg p-1.5 text-[#94A3B8] transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -946,7 +1037,7 @@ export function SideJobsSection({
             {/* Create / Edit Job Form */}
             <form
               onSubmit={handleSaveJob}
-              className="rounded-xl border border-white/10 bg-[#0F1218] p-3.5 space-y-3"
+              className="rounded-xl border border-white/10 bg-[#0F1218] p-4 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-white">
@@ -963,44 +1054,46 @@ export function SideJobsSection({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">Nombre</label>
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
+                    Nombre
+                  </label>
                   <input
                     required
                     value={jobName}
                     onChange={(e) => setJobName(e.target.value)}
                     placeholder="Ej. Clases, QA Freelance"
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                     {es.salary.sideJobClientLabel}
                   </label>
                   <input
                     value={jobClient}
                     onChange={(e) => setJobClient(e.target.value)}
                     placeholder="Ej. Estudio X"
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">Tipo</label>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">Tipo</label>
                   <select
                     value={jobRateType}
                     onChange={(e) => setJobRateType(e.target.value as 'fixed' | 'hourly')}
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   >
                     <option value="fixed">{es.salary.sideJobTypeFixed}</option>
                     <option value="hourly">{es.salary.sideJobTypeHourly}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                     {es.salary.sideJobDefaultRateLabel}
                   </label>
                   <input
@@ -1010,17 +1103,17 @@ export function SideJobsSection({
                     value={jobDefaultRate}
                     onChange={(e) => setJobDefaultRate(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                     {es.salary.sideJobCurrencyLabel}
                   </label>
                   <select
                     value={jobCurrency}
                     onChange={(e) => setJobCurrency(e.target.value as 'ARS' | 'USD')}
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   >
                     <option value="ARS">ARS</option>
                     <option value="USD">USD</option>
@@ -1028,15 +1121,15 @@ export function SideJobsSection({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div>
-                  <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                  <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                     {es.salary.sideJobPayFrequencyLabel}
                   </label>
                   <select
                     value={jobPayFreq}
                     onChange={(e) => setJobPayFreq(e.target.value as SideJobPayFrequency)}
-                    className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                    className={modalControlClass}
                   >
                     <option value="per_entry">{es.salary.sideJobPayFrequencies.per_entry}</option>
                     <option value="weekly">{es.salary.sideJobPayFrequencies.weekly}</option>
@@ -1046,9 +1139,9 @@ export function SideJobsSection({
                 </div>
 
                 {jobPayFreq === 'biweekly' && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                      <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                         {es.salary.sideJobPayDay1Label}
                       </label>
                       <input
@@ -1057,11 +1150,11 @@ export function SideJobsSection({
                         max={31}
                         value={jobPayDay1}
                         onChange={(e) => setJobPayDay1(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                        className={modalControlClass}
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                      <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                         {es.salary.sideJobPayDay2Label}
                       </label>
                       <input
@@ -1070,7 +1163,7 @@ export function SideJobsSection({
                         max={31}
                         value={jobPayDay2}
                         onChange={(e) => setJobPayDay2(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                        className={modalControlClass}
                       />
                     </div>
                   </div>
@@ -1078,13 +1171,13 @@ export function SideJobsSection({
 
                 {jobPayFreq === 'weekly' && (
                   <div>
-                    <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                    <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                       {es.salary.sideJobPayWeekdayLabel}
                     </label>
                     <select
                       value={jobPayWeekday}
                       onChange={(e) => setJobPayWeekday(e.target.value)}
-                      className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                      className={modalControlClass}
                     >
                       {es.salary.sideJobWeekdays.map((label, idx) => (
                         <option key={label} value={idx}>
@@ -1096,9 +1189,9 @@ export function SideJobsSection({
                 )}
 
                 {jobPayFreq === 'monthly' && (
-                  <div className="grid grid-cols-2 gap-2 items-end">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:items-end">
                     <div>
-                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                      <label className="mb-1 block text-[11px] font-medium text-[#94A3B8]">
                         {es.salary.sideJobMonthlyPayDayLabel}
                       </label>
                       <input
@@ -1107,15 +1200,15 @@ export function SideJobsSection({
                         max={31}
                         value={jobPayDay1}
                         onChange={(e) => setJobPayDay1(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-[#171B24] px-2.5 py-1.5 text-xs text-white"
+                        className={modalControlClass}
                       />
                     </div>
-                    <label className="flex items-center gap-2 pb-1.5 text-[11px] text-[#CBD5E1] cursor-pointer">
+                    <label className="flex items-center gap-2 pb-2 text-[11px] text-[#CBD5E1] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={jobPayInArrears}
                         onChange={(e) => setJobPayInArrears(e.target.checked)}
-                        className="rounded border-white/20 bg-[#171B24]"
+                        className="h-3.5 w-3.5 rounded border-white/20 bg-[#171B24] accent-emerald-500 [color-scheme:dark]"
                       />
                       {es.salary.sideJobPayInArrearsLabel}
                     </label>
@@ -1125,7 +1218,7 @@ export function SideJobsSection({
 
               <button
                 type="submit"
-                className="w-full rounded-lg py-1.5 text-xs font-medium text-white"
+                className="h-9 w-full rounded-lg text-xs font-semibold text-white transition hover:brightness-110"
                 style={{ backgroundColor: accent.hex }}
               >
                 {editingJobId ? es.app.save : es.salary.addSideJob}
@@ -1134,6 +1227,11 @@ export function SideJobsSection({
 
             {/* Existing Jobs list */}
             <div className="space-y-2">
+              {sideJobs.length > 0 && (
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#94A3B8]">
+                  Trabajos configurados ({sideJobs.length})
+                </p>
+              )}
               {sideJobs.length === 0 ? (
                 <p className="text-xs text-[#94A3B8]">
                   Si no creás trabajos específicos, las entradas se guardan bajo &ldquo;{DEFAULT_SIDE_JOB_NAME}&rdquo;.
@@ -1144,14 +1242,14 @@ export function SideJobsSection({
                   .map((job) => (
                     <div
                       key={job.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
                         job.isActive
                           ? 'border-white/10 bg-[#0F1218]'
                           : 'border-white/5 bg-[#0F1218]/50 opacity-60'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate font-medium text-white">{job.name}</span>
                           {job.client && (
                             <span className="truncate text-[11px] text-[#94A3B8]">
@@ -1159,12 +1257,12 @@ export function SideJobsSection({
                             </span>
                           )}
                           {!job.isActive && (
-                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#94A3B8]">
+                            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] text-[#94A3B8]">
                               {es.salary.sideJobArchivedBadge}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#64748B]">
+                        <p className="text-[11px] text-[#94A3B8]">
                           {describePaySchedule(job)}
                           {job.defaultRate > 0
                             ? ` · ${fmt(job.defaultRate, job.currency)}${job.rateType === 'hourly' ? '/h' : ''}`
@@ -1177,7 +1275,7 @@ export function SideJobsSection({
                           type="button"
                           onClick={() => startEditingJob(job)}
                           title={es.app.edit}
-                          className="rounded p-1.5 text-[#94A3B8] hover:bg-white/10 hover:text-white"
+                          className="rounded-lg p-1.5 text-[#94A3B8] transition hover:bg-white/10 hover:text-white"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -1187,7 +1285,7 @@ export function SideJobsSection({
                             onUpdateSideJob({ ...job, isActive: !job.isActive })
                           }
                           title={job.isActive ? es.salary.sideJobArchive : es.salary.sideJobRestore}
-                          className="rounded p-1.5 text-[#94A3B8] hover:bg-white/10 hover:text-white"
+                          className="rounded-lg p-1.5 text-[#94A3B8] transition hover:bg-white/10 hover:text-white"
                         >
                           {job.isActive ? (
                             <Archive className="h-3.5 w-3.5" />

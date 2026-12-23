@@ -40,6 +40,8 @@ interface DashboardViewProps {
   wave1ExtrasIncome?: number;
   wave2ExtrasIncome?: number;
   pendingSideJobsTotal?: number;
+  pendingWave1SideJobs?: number;
+  pendingWave2SideJobs?: number;
   foreignSideJobsSummary?: Array<{ currency: string } & CurrencySideJobTotals>;
   computedPreviousRemainder: number;
   carryOverOverride: number | null;
@@ -57,6 +59,7 @@ interface DashboardViewProps {
     extras: number;
     extrasWave1?: number;
     extrasWave2?: number;
+    extrasPending?: number;
   };
   sharedSalaryBreakdown?: SharedSalaryBreakdownItem[];
 }
@@ -74,6 +77,8 @@ export function DashboardView({
   wave1ExtrasIncome = 0,
   wave2ExtrasIncome,
   pendingSideJobsTotal = 0,
+  pendingWave1SideJobs = 0,
+  pendingWave2SideJobs = 0,
   foreignSideJobsSummary = [],
   computedPreviousRemainder,
   carryOverOverride,
@@ -200,16 +205,19 @@ export function DashboardView({
             Q2 ant.: {fmt(prevMonthQ2Income)} · Q1 act.: {fmt(currentMonthQ1Income)}
           </p>
           {totalExtrasIncome > 0 && (
-            <p className="text-[11px] text-[#64748B]">
-              Extras cobrados: {fmt(totalExtrasIncome)}
+            <p className="text-[11px] text-[#94A3B8]">
+              Extras: {fmt(totalExtrasIncome)}
               {effectiveWave1Extras > 0 && effectiveWave2Extras > 0
                 ? ` (O1: ${fmt(effectiveWave1Extras)} · O2: ${fmt(effectiveWave2Extras)})`
                 : ''}
+              {pendingSideJobsTotal > 0 && pendingSideJobsTotal >= totalExtrasIncome && (
+                <span className="ml-1 text-amber-300/90">(pend. de cobro)</span>
+              )}
             </p>
           )}
-          {pendingSideJobsTotal > 0 && (
+          {pendingSideJobsTotal > 0 && pendingSideJobsTotal < totalExtrasIncome && (
             <p className="text-[11px] text-amber-300/90">
-              Pendiente de cobro: {fmt(pendingSideJobsTotal)}
+              Cobrado {fmt(totalExtrasIncome - pendingSideJobsTotal)} · Pend. {fmt(pendingSideJobsTotal)}
             </p>
           )}
           {foreignSideJobsSummary.map((fx) => (
@@ -329,6 +337,13 @@ export function DashboardView({
               {effectiveWave1Extras > 0 && (
                 <p className="text-[10px] text-[#94A3B8]">
                   Extras Ola 1: {fmt(effectiveWave1Extras)}
+                  {pendingWave1SideJobs > 0 && (
+                    <span className="text-amber-300/90">
+                      {pendingWave1SideJobs >= effectiveWave1Extras
+                        ? ' (pend.)'
+                        : ` (${fmt(pendingWave1SideJobs)} pend.)`}
+                    </span>
+                  )}
                 </p>
               )}
             </div>
@@ -421,6 +436,13 @@ export function DashboardView({
               <p className="text-[10px] text-[#94A3B8]">
                 Q1: {fmt(currentMonthQ1Income)} {wave1PostBalance >= 0 ? '+' : '−'} {fmt(Math.abs(wave1PostBalance))}
                 {effectiveWave2Extras > 0 ? ` + Ext. ${fmt(effectiveWave2Extras)}` : ''}
+                {pendingWave2SideJobs > 0 && effectiveWave2Extras > 0 && (
+                  <span className="text-amber-300/90">
+                    {pendingWave2SideJobs >= effectiveWave2Extras
+                      ? ' (pend.)'
+                      : ` (${fmt(pendingWave2SideJobs)} pend.)`}
+                  </span>
+                )}
               </p>
             </div>
             <div>
@@ -607,7 +629,7 @@ export function DashboardView({
                         <span className="text-[#E2E8F0]">{fmt(member.currentMonthQ1)}</span>
                       </div>
                       {member.extras > 0 && (
-                        <div className="flex justify-between">
+                        <div className="flex justify-between gap-2">
                           <span>
                             Extras
                             {(member.extrasWave1 ?? 0) > 0 && (member.extrasWave2 ?? 0) > 0
@@ -617,9 +639,16 @@ export function DashboardView({
                                 : (member.extrasWave2 ?? 0) > 0
                                   ? ' (Ola 2)'
                                   : ''}
+                            {'extrasPending' in member && (member.extrasPending ?? 0) > 0 && (
+                              <span className="ml-1 text-[10px] text-amber-300/90">
+                                {(member.extrasPending ?? 0) >= member.extras
+                                  ? '(pend.)'
+                                  : `(pend. ${fmt(member.extrasPending ?? 0)})`}
+                              </span>
+                            )}
                             :
                           </span>
-                          <span className="text-[#E2E8F0]">{fmt(member.extras)}</span>
+                          <span className="shrink-0 text-[#E2E8F0]">{fmt(member.extras)}</span>
                         </div>
                       )}
                       <div className="flex justify-between">

@@ -21,7 +21,7 @@ async function enterDemo(page: Page) {
   await expect(page.getByRole('heading', { name: 'Resumen del mes' })).toBeVisible();
 }
 
-async function goTo(page: Page, section: 'Sueldo' | 'Pagos') {
+async function goTo(page: Page, section: 'Inicio' | 'Sueldo' | 'Pagos') {
   await page.getByRole('button', { name: section, exact: true }).click();
 }
 
@@ -171,4 +171,25 @@ test('creates a configurable side job, computes payday wave, keeps next-month pa
   const monthSummary = page.getByRole('region', { name: 'Total del mes' });
   await expect(monthSummary.getByText('Trabajos extras')).toBeVisible();
   await expect(monthSummary.getByText('Total del mes (con extras)')).toBeVisible();
+
+  // Navigate to Inicio and switch to next month: uncollected $60.000 (paid 1st of next month)
+  // must count in Disponible este mes, Ola 1 · Pagos del 1.º, and Desglose without marking Cobrado.
+  await goTo(page, 'Inicio');
+  const currentLabel = `${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  const nextLabel = `${monthNames[nextMonthDate.getMonth()]} ${nextMonthDate.getFullYear()}`;
+  await page.getByText(currentLabel, { exact: true }).locator('..').getByRole('button').last().click();
+  await expect(page.getByText(nextLabel, { exact: true })).toBeVisible();
+
+  await expect(page.getByText(/Extras:\s*\$\s*60\.000,00/)).toBeVisible();
+  await expect(page.getByText('(pend. de cobro)')).toBeVisible();
+
+  const wave1Section = page.locator('section').filter({ hasText: 'Ola 1 · Pagos del 1.º' }).first();
+  await expect(wave1Section.getByText(/Extras Ola 1:\s*\$\s*60\.000,00/)).toBeVisible();
+
+  // Open Desglose modal and confirm pending extras appear in member breakdown
+  await page.getByRole('button', { name: 'Desglose' }).click();
+  const breakdownModal = page.locator('.fixed.inset-0').filter({ hasText: 'Desglose de sueldos e ingresos' });
+  await expect(breakdownModal).toBeVisible();
+  await expect(breakdownModal.getByText(/Extras \(Ola 1\)/)).toBeVisible();
+  await expect(breakdownModal.getByText(/\$\s*60\.000,00/).first()).toBeVisible();
 });
