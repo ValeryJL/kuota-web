@@ -41,9 +41,18 @@ import {
   type KuotaState,
   type SalaryMonthSnapshot,
   type SalaryPeriodSettlement,
+  type SideJobEntryRecord,
+  type SideJobRecord,
   type UserProfileSettings,
   type WorkEntryRecord,
 } from '../lib/kuotaStore';
+import {
+  createDefaultSideJobRecord,
+  resolveSideJobId,
+  sanitizeCachedSideJobEntries,
+  submitSideJobEntry,
+  type InFlightDefaultSideJob,
+} from '../lib/sideJobs';
 import { supabase } from '../lib/supabase';
 import { getSupabaseErrorMessage } from '../lib/supabaseError';
 import { ACCENT_THEMES, type AccentId } from '../lib/theme';
@@ -124,6 +133,7 @@ export function AppShell({
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(!isDemo && Boolean(supabase));
   const pendingSalarySavesRef = useRef<Record<string, number>>({});
   const invoicingLockRef = useRef<Record<string, boolean>>({});
+  const pendingDefaultSideJobRef = useRef<InFlightDefaultSideJob | null>(null);
   const loadSeqRef = useRef(0);
 
   const navigateToSection = (section: NavSection) => {
@@ -160,7 +170,12 @@ export function AppShell({
         const raw = localStorage.getItem('kuota_salary_cache_demo');
         if (raw) {
           const cached = JSON.parse(raw) as Partial<KuotaState>;
-          return { ...base, ...cached };
+          const sideJobs = Array.isArray(cached.sideJobs) ? cached.sideJobs : base.sideJobs;
+          const sideJobEntries =
+            cached.sideJobEntries !== undefined
+              ? sanitizeCachedSideJobEntries(cached.sideJobEntries, sideJobs)
+              : base.sideJobEntries;
+          return { ...base, ...cached, sideJobs, sideJobEntries };
         }
       } catch {
         // ignore cache errors
@@ -1798,62 +1813,119 @@ export function AppShell({
               }}
               sideJobEntries={state.sideJobEntries}
               onAddSideJobEntry={(entry) => {
-                const newId = crypto.randomUUID();
-                const entryDate = entry.entryDate || `${monthKey}-01`;
-                const newEntry = { ...entry, id: newId, entryDate };
-                setState((cur) => ({
-                  ...cur,
-                  sideJobEntries: [...cur.sideJobEntries, newEntry],
-                }));
-                if (!isDemo && supabase) {
-                  supabase.auth.getUser().then(async ({ data }) => {
-                    const uid = data.user?.id;
-                    if (!uid || !supabase) return;
-                    let sideJobId = stateRef.current.sideJobs[0]?.id ?? entry.sideJobId;
-                    if (!sideJobId) {
-                      sideJobId = crypto.randomUUID();
-                      const { error: sjErr } = await supabase.from('side_jobs').insert({
-                        id: sideJobId,
-                        user_id: uid,
-                        name: 'Trabajos aparte',
-                        client: '',
-                        rate_type: 'fixed',
-                        default_rate: 0,
-                      });
-                      if (sjErr) {
-                        notifyDbError('crear categoría trabajo aparte', sjErr);
-                        return;
-                      }
-                      setState((cur) => ({
-                        ...cur,
-                        sideJobs: [
-                          ...cur.sideJobs,
-                          {
-                            id: sideJobId!,
-                            name: 'Trabajos aparte',
-                            client: '',
-                            rateType: 'fixed',
-                            defaultRate: 0,
-                          },
-                        ],
-                      }));
-                    }
-                    const { error } = await supabase.from('side_job_entries').insert({
-                      id: newId,
-                      side_job_id: sideJobId,
-                      user_id: uid,
-                      entry_date: entryDate,
-                      hours: newEntry.hours,
-                      amount: newEntry.amount,
-                      notes: newEntry.notes,
-                      description: newEntry.description,
-                      currency: newEntry.currency,
-                      collected: newEntry.collected,
-                      collected_at: newEntry.collectedAt,
-                    });
-                    if (error) notifyDbError('guardar trabajo aparte', error);
-                  });
+                const defaultEntryDate = `${monthKey}-01`;
+
+                if (isDemo || !supabase) {
+                  let resolvedSideJobId = resolveSideJobId(
+                    stateRef.current.sideJobs,
+                    entry.sideJobId,
+                  );
+                  let createdDefaultParent: SideJobRecord | null = null;
+                  if (!resolvedSideJobId) {
+                    resolvedSideJobId = crypto.randomUUID();
+                    createdDefaultParent = createDefaultSideJobRecord(resolvedSideJobId);
+                    stateRef.current = {
+                      ...stateRef.current,
+                      sideJobs: [...stateRef.current.sideJobs, createdDefaultParent],
+                    };
+                  }
+                  const newEntry: SideJobEntryRecord = {
+                    ...entry,
+                    id: crypto.randomUUID(),
+                    sideJobId: resolvedSideJobId,
+                    entryDate: entry.entryDate || defaultEntryDate,
+                  };
+                  setState((cur) => ({
+                    ...cur,
+                    sideJobs:
+                      createdDefaultParent &&
+                      !cur.sideJobs.some((sj) => sj.id === createdDefaultParent.id)
+                        ? [...cur.sideJobs, createdDefaultParent]
+                        : cur.sideJobs,
+                    sideJobEntries: [...cur.sideJobEntries, newEntry],
+                  }));
+                  return;
                 }
+
+                const client = supabase;
+                const resolveAuthenticatedUserId = async (): Promise<string> => {
+                  if (currentUserId && currentUserId !== 'me') return currentUserId;
+                  const { data, error } = await client.auth.getUser();
+                  if (error) throw error;
+                  const uid = data.user?.id ?? '';
+                  if (!uid) throw new Error('No authenticated user session.');
+                  setCurrentUserId(uid);
+                  return uid;
+                };
+
+                void submitSideJobEntry({
+                  entry,
+                  defaultEntryDate,
+                  sideJobs: stateRef.current.sideJobs,
+                  inFlightRef: pendingDefaultSideJobRef,
+                  onOptimisticAdd: (optimisticEntry) => {
+                    setState((cur) => ({
+                      ...cur,
+                      sideJobEntries: [...cur.sideJobEntries, optimisticEntry],
+                    }));
+                  },
+                  onRollback: (entryId) => {
+                    setState((cur) => ({
+                      ...cur,
+                      sideJobEntries: cur.sideJobEntries.filter((item) => item.id !== entryId),
+                    }));
+                  },
+                  createDefaultParent: async (record) => {
+                    try {
+                      const uid = await resolveAuthenticatedUserId();
+                      const { error: sjErr } = await client.from('side_jobs').insert({
+                        id: record.id,
+                        user_id: uid,
+                        name: record.name,
+                        client: record.client,
+                        rate_type: record.rateType,
+                        default_rate: record.defaultRate,
+                      });
+                      if (sjErr) throw sjErr;
+                    } catch (err) {
+                      notifyDbError('crear categoría trabajo aparte', err);
+                      throw err;
+                    }
+                  },
+                  onDefaultParentCreated: (record) => {
+                    if (!stateRef.current.sideJobs.some((sj) => sj.id === record.id)) {
+                      stateRef.current = {
+                        ...stateRef.current,
+                        sideJobs: [...stateRef.current.sideJobs, record],
+                      };
+                    }
+                    setState((cur) =>
+                      cur.sideJobs.some((sj) => sj.id === record.id)
+                        ? cur
+                        : { ...cur, sideJobs: [...cur.sideJobs, record] },
+                    );
+                  },
+                  insertEntry: async (persistedEntry) => {
+                    const uid = await resolveAuthenticatedUserId();
+                    const { error } = await client.from('side_job_entries').insert({
+                      id: persistedEntry.id,
+                      side_job_id: persistedEntry.sideJobId,
+                      user_id: uid,
+                      entry_date: persistedEntry.entryDate,
+                      hours: persistedEntry.hours,
+                      amount: persistedEntry.amount,
+                      notes: persistedEntry.notes,
+                      description: persistedEntry.description,
+                      currency: persistedEntry.currency,
+                      collected: persistedEntry.collected,
+                      collected_at: persistedEntry.collectedAt,
+                    });
+                    if (error) throw error;
+                  },
+                  onEntryError: (err) => {
+                    notifyDbError('guardar trabajo aparte', err);
+                  },
+                });
               }}
               onToggleSideJobCollected={(id) => {
                 const target = stateRef.current.sideJobEntries.find((e) => e.id === id);
