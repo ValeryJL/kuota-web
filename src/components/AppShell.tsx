@@ -35,6 +35,7 @@ import {
   isIncomeItemActiveInMonth,
   loadKuotaFromSupabase,
   saveSalaryMonthStateToSupabase,
+  setCarryOverForMonth,
   type ExpenseKind,
   type IndexType,
   type KuotaState,
@@ -679,8 +680,8 @@ export function AppShell({
         if (next.payPeriod !== undefined) dbPatch.pay_period = next.payPeriod;
         if (next.salaryEnabled !== undefined) dbPatch.salary_enabled = next.salaryEnabled;
         if (next.avatarUrl !== undefined) dbPatch.avatar_url = next.avatarUrl;
-        if (next.carryOverOverride !== undefined)
-          dbPatch.carry_over_override = next.carryOverOverride;
+        if (next.carryOverByMonth !== undefined)
+          dbPatch.carry_over_by_month = next.carryOverByMonth;
 
         supabase
           .from('profiles')
@@ -690,6 +691,15 @@ export function AppShell({
           });
       });
     }
+  };
+
+  const handleSetCarryOverForMonth = (targetMonthKey: string, val: number | null) => {
+    const nextMap = setCarryOverForMonth(
+      stateRef.current.profile.carryOverByMonth,
+      targetMonthKey,
+      val,
+    );
+    handleUpdateProfile({ carryOverByMonth: nextMap });
   };
 
   const handleToggleInstallmentPaid = (installmentId: string) => {
@@ -1504,8 +1514,8 @@ export function AppShell({
               pendingWave2SideJobs={sideJobsMonthSummary.profileCurrency.pendingWave2}
               foreignSideJobsSummary={sideJobsMonthSummary.foreignCurrencies}
               computedPreviousRemainder={0}
-              carryOverOverride={state.profile.carryOverOverride}
-              onSetCarryOverOverride={(val) => handleUpdateProfile({ carryOverOverride: val })}
+              carryOverOverride={state.profile.carryOverByMonth[monthKey] ?? null}
+              onSetCarryOverOverride={(val) => handleSetCarryOverForMonth(monthKey, val)}
               cardTotals={cardTotals}
               fixedNoCardTotal={fixedNoCardTotal}
               fixedNoCardPaid={fixedNoCardPaid}
