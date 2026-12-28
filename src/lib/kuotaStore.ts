@@ -226,7 +226,7 @@ export interface UserProfileSettings {
   salaryEnabled: boolean;
   payPeriod: PayPeriodType;
   avatarUrl: string | null;
-  carryOverOverride: number | null;
+  carryOverByMonth: Record<string, number>;
 }
 
 export interface SharedSalaryBreakdownItem {
@@ -271,6 +271,47 @@ export interface KuotaState {
   auditLogs: AuditLogRecord[];
 }
 
+const CARRY_OVER_MONTH_KEY_RE = /^\d{4}-\d{2}$/;
+
+export function sanitizeCarryOverByMonth(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!CARRY_OVER_MONTH_KEY_RE.test(key)) continue;
+    let parsed: number;
+    if (typeof value === 'number') {
+      parsed = value;
+    } else if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) continue;
+      parsed = Number(trimmed);
+    } else {
+      continue;
+    }
+    if (Number.isFinite(parsed)) {
+      result[key] = parsed;
+    }
+  }
+  return result;
+}
+
+export function setCarryOverForMonth(
+  map: Record<string, number>,
+  monthKey: string,
+  value: number | null,
+): Record<string, number> {
+  const next = { ...map };
+  if (value === null) {
+    delete next[monthKey];
+    return next;
+  }
+  if (!CARRY_OVER_MONTH_KEY_RE.test(monthKey) || !Number.isFinite(value)) {
+    return next;
+  }
+  next[monthKey] = value;
+  return next;
+}
+
 export function getMonthKey(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
@@ -304,7 +345,7 @@ export function createEmptyState(year: number, month: number): KuotaState {
       salaryEnabled: false,
       payPeriod: 'biweekly',
       avatarUrl: null,
-      carryOverOverride: null,
+      carryOverByMonth: {},
     },
     sharedSpaceIncome: 0,
     sharedPrevMonthQ2Income: 0,
@@ -663,11 +704,7 @@ export async function loadKuotaFromSupabase(
       salaryEnabled: Boolean(profileRes.data.salary_enabled ?? false),
       payPeriod: (profileRes.data.pay_period as PayPeriodType) ?? 'biweekly',
       avatarUrl: profileRes.data.avatar_url ?? null,
-      carryOverOverride:
-        profileRes.data.carry_over_override !== null &&
-        profileRes.data.carry_over_override !== undefined
-          ? Number(profileRes.data.carry_over_override)
-          : null,
+      carryOverByMonth: sanitizeCarryOverByMonth(profileRes.data.carry_over_by_month),
     };
   }
 

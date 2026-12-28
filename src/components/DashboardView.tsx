@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Calendar, CheckCircle2, Circle, Edit3, PiggyBank, RotateCcw, Users, X } from 'lucide-react';
 import { es } from '../i18n/es';
 import {
@@ -94,6 +94,11 @@ export function DashboardView({
   const [editingCarryOver, setEditingCarryOver] = useState(false);
   const [carryOverInput, setCarryOverInput] = useState('');
   const [showIncomeModal, setShowIncomeModal] = useState(false);
+
+  useEffect(() => {
+    setEditingCarryOver(false);
+    setCarryOverInput('');
+  }, [year, month]);
 
   const fmt = (v: number, cur = currency) => formatCurrency(v, cur, currencyFormat);
 

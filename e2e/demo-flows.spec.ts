@@ -193,3 +193,69 @@ test('creates a configurable side job, computes payday wave, keeps next-month pa
   await expect(breakdownModal.getByText(/Extras \(Ola 1\)/)).toBeVisible();
   await expect(breakdownModal.getByText(/\$\s*60\.000,00/).first()).toBeVisible();
 });
+
+test('scopes previous month remainder override to the active month only', async ({ page }) => {
+  await enterDemo(page);
+
+  const now = new Date();
+  const currentLabel = `${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  const nextDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const nextLabel = `${monthNames[nextDate.getMonth()]} ${nextDate.getFullYear()}`;
+  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevLabel = `${monthNames[prevDate.getMonth()]} ${prevDate.getFullYear()}`;
+
+  const carryOverBox = page.getByText('Resto del mes pasado', { exact: true }).locator('../..');
+  const goNextMonth = async (fromLabel: string, toLabel: string) => {
+    await page.getByText(fromLabel, { exact: true }).locator('..').getByRole('button').last().click();
+    await expect(page.getByText(toLabel, { exact: true })).toBeVisible();
+  };
+  const goPrevMonth = async (fromLabel: string, toLabel: string) => {
+    await page.getByText(fromLabel, { exact: true }).locator('..').getByRole('button').first().click();
+    await expect(page.getByText(toLabel, { exact: true })).toBeVisible();
+  };
+
+  await expect(carryOverBox.getByText(/\$\s*0,00/)).toBeVisible();
+
+  // Set override on current month
+  await carryOverBox.getByTitle('Pisar resto').click();
+  await carryOverBox.locator('input').fill('25000');
+  await carryOverBox.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(carryOverBox.getByText(/\$\s*25\.000,00/)).toBeVisible();
+  await expect(carryOverBox.getByTitle('Volver al automático')).toBeVisible();
+
+  // Next month must remain $ 0,00 without a reset button
+  await goNextMonth(currentLabel, nextLabel);
+  await expect(carryOverBox.getByText(/\$\s*0,00/)).toBeVisible();
+  await expect(carryOverBox.getByTitle('Volver al automático')).toHaveCount(0);
+
+  // Returning to current month preserves the saved override
+  await goPrevMonth(nextLabel, currentLabel);
+  await expect(carryOverBox.getByText(/\$\s*25\.000,00/)).toBeVisible();
+
+  // Previous month must also remain $ 0,00; save a separate override there to verify isolated reset
+  await goPrevMonth(currentLabel, prevLabel);
+  await expect(carryOverBox.getByText(/\$\s*0,00/)).toBeVisible();
+  await expect(carryOverBox.getByTitle('Volver al automático')).toHaveCount(0);
+
+  await carryOverBox.getByTitle('Pisar resto').click();
+  await carryOverBox.locator('input').fill('10000');
+  await carryOverBox.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(carryOverBox.getByText(/\$\s*10\.000,00/)).toBeVisible();
+
+  // Open inline edit on previous month without saving, navigate back to current month,
+  // and verify the inline edit input closes cleanly and current month still shows $ 25.000,00
+  await carryOverBox.getByTitle('Pisar resto').click();
+  await carryOverBox.locator('input').fill('99999');
+  await goNextMonth(prevLabel, currentLabel);
+  await expect(carryOverBox.locator('input')).toHaveCount(0);
+  await expect(carryOverBox.getByText(/\$\s*25\.000,00/)).toBeVisible();
+
+  // Reset current month only -> current month returns to $ 0,00 while previous month keeps $ 10.000,00
+  await carryOverBox.getByTitle('Volver al automático').click();
+  await expect(carryOverBox.getByText(/\$\s*0,00/)).toBeVisible();
+  await expect(carryOverBox.getByTitle('Volver al automático')).toHaveCount(0);
+
+  await goPrevMonth(currentLabel, prevLabel);
+  await expect(carryOverBox.getByText(/\$\s*10\.000,00/)).toBeVisible();
+  await expect(carryOverBox.getByTitle('Volver al automático')).toBeVisible();
+});
